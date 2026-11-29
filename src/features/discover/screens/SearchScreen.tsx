@@ -1,6 +1,6 @@
 import { router, useIsFocused } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Search, SearchX, ShoppingBag, SlidersHorizontal, User, X } from "lucide-react-native";
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Search, SearchX, ShoppingBag, SlidersHorizontal, User, X, Lock } from "lucide-react-native";
 import React, { useState } from "react";
 import {
     ActivityIndicator,
@@ -20,21 +20,24 @@ import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { DiscoverCategory, DiscoverCreatorItem, DiscoverProductItem, DiscoverSection } from "../types/discover";
 import { DISCOVER_PLACEHOLDER_IMAGE, formatDiscoverPrice, formatRewardPoints } from "../utils/format";
 import { addRecentTerm, clearRecentSearches, useRecentTerms } from "../utils/recentSearches";
+import { pagedItems, pagedTotal, useSearchInfinite, useSearchOverview } from "@/features/search/api/getSearch";
+import { normalizeSearchTerm } from "@/features/search/api/routes";
+import { SearchUserItem } from "@/features/search/types/search";
 
-/** The "Search for" choices (Figma 722-267). Artists and Creators are the same list. */
-type Scope = "all" | "products" | "artists" | "creators";
+/** The "Search for" choices (Figma 722-267). Collectors is GET /search type=users. */
+type Scope = "all" | "products" | "artists" | "collectors";
 const SCOPES: { id: Scope; label: string }[] = [
     { id: "all", label: "All" },
     { id: "products", label: "Products" },
     { id: "artists", label: "Artists" },
-    { id: "creators", label: "Creators" },
+    { id: "collectors", label: "Collectors" },
 ];
 /** What the dropdown button says for each choice. */
 const SCOPE_BUTTON: Record<Scope, string> = {
     all: "All types",
     products: "Products",
     artists: "Artists",
-    creators: "Creators",
+    collectors: "Collectors",
 };
 
 const CATEGORIES: { id: DiscoverCategory; label: string }[] = [
@@ -136,12 +139,15 @@ const IDLE_CREATORS = 3;
 /**
  * Search — Figma 722-246 (HitBox · Search) and 722-288 (Filters).
  *
- * The "Search for" dropdown narrows to All / Products / Artists / Creators.
- * Products: `GET /discover/products?search=&category=&section=`. The endpoint
- * takes ONE category and has no price or points filters, so more than one
- * category, and any price or points range, are applied on the phone to the
- * first 50 matches. Creators: `GET /discover/creators`, matched by name on the
- * phone (no search parameter); "Artists" and "Creators" are the same people.
+ * The "Search for" dropdown narrows to All / Products / Artists / Collectors.
+ * While text is typed, `GET /search?q=` answers all three: "All" shows a short
+ * overview (with "See all N" per section), and one scope pages through
+ * `type=products|artists|users` with "Show more". The endpoint takes no category,
+ * price, points or sort, so setting any product filter sends the product list back
+ * to `GET /discover/products?search=` (which has them; price and points, and more
+ * than one category, are applied on the phone to the first 50 matches). With
+ * nothing typed, products come from Discover and artists from `GET /discover/creators`.
+ * Artist country filters need locations the API does not send yet.
  * Recent searches are the words searched this session (no backend history).
  */
 export default function SearchScreen() {
@@ -155,8 +161,12 @@ export default function SearchScreen() {
     const terms = useRecentTerms();
 
     const searching = debounced.length > 0;
+    // What the server is asked (GET /search): no leading "@", at most 100 characters.
+    const term = normalizeSearchTerm(debounced);
+    const searchOn = term.length > 0;
     const showProducts = scope === "all" || scope === "products";
-    const showCreators = scope === "all" || scope === "artists" || scope === "creators";
+    const showCreators = scope === "all" || scope === "artists";
+    const showCollectors = scope === "all" || scope === "collectors";
     const productsOnly = scope === "products";
 
     const priceMin = toNum(filters.priceMin);
@@ -167,37 +177,86 @@ export default function SearchScreen() {
     const pointsActive = pointsMin !== null || pointsMax !== null;
     const manyCategories = filters.categories.length > 1;
     const phoneFiltering = priceActive || pointsActive || manyCategories;
+    // GET /search takes no category, price, points or sort. With any of those set the products
+    // come from Discover's list (which does); otherwise one search call answers all three kinds.
+    const productFilters = filters.categories.length > 0 || priceActive || pointsActive || filters.sort !== "trending";
+    const searchProducts = searchOn && !productFilters;
 
-    const products = useDiscoverProducts(
+    // Searching: GET /search (overview for "All", one paged section otherwise). Idle: Discover.
+    const overview = useSearchOverview(term, { enabled: scope === "all" });
+    const pagedProducts = useSearchInfinite(term, "products", { enabled: searchProducts && productsOnly });
+    const pagedArtists = useSearchInfinite(term, "artists", { enabled: scope === "artists" });
+    const pagedUsers = useSearchInfinite(term, "users", { enabled: scope === "collectors" });
+    const discoverProducts = useDiscoverProducts(
         {
             search: searching ? debounced : undefined,
             category: filters.categories.length === 1 ? filters.categories[0] : undefined,
             section: filters.sort,
             limit: phoneFiltering ? 50 : searching || productsOnly ? 20 : 6,
         },
-        { enabled: showProducts },
+        { enabled: showProducts && !searchProducts },
     );
-    const creators = useDiscoverCreators({ limit: 50 }, { enabled: showCreators });
+    const discoverCreators = useDiscoverCreators({ limit: 50 }, { enabled: showCreators && !searchOn });
+
+    const productSource = searchProducts ? (productsOnly ? pagedProducts : overview) : discoverProducts;
+    const artistSource = searchOn ? (scope === "artists" ? pagedArtists : overview) : discoverCreators;
+    const collectorSource = scope === "collectors" ? pagedUsers : overview;
 
     const wantedStorage = filters.categories.flatMap((c) => STORAGE_BY_TAB[c]);
-    const productItems = (products.data?.data ?? []).filter(
+    const rawProducts: DiscoverProductItem[] = !showProducts
+        ? []
+        : searchProducts
+          ? productsOnly
+              ? pagedItems(pagedProducts.data, "products")
+              : (overview.data?.products?.items ?? [])
+          : (discoverProducts.data?.data ?? []);
+    const productItems = rawProducts.filter(
         (p) =>
             (!manyCategories || wantedStorage.includes((p.category ?? "").toUpperCase())) &&
             within(Number(p.price?.amount ?? 0), priceMin, priceMax) &&
             within(p.rewardPoints ?? 0, pointsMin, pointsMax),
     );
-    const needle = debounced.toLowerCase();
-    const allCreators = creators.data?.data ?? [];
+    const productTotal = !searchProducts
+        ? productItems.length
+        : productsOnly
+          ? pagedTotal(pagedProducts.data, "products")
+          : (overview.data?.products?.total ?? 0);
+
+    const allCreators: DiscoverCreatorItem[] = !showCreators
+        ? []
+        : searchOn
+          ? scope === "artists"
+              ? pagedItems(pagedArtists.data, "artists")
+              : (overview.data?.artists?.items ?? [])
+          : (discoverCreators.data?.data ?? []);
+    const artistTotal = !searchOn
+        ? allCreators.length
+        : scope === "artists"
+          ? pagedTotal(pagedArtists.data, "artists")
+          : (overview.data?.artists?.total ?? 0);
     // The API does not send a country yet. Until it does, a country filter cannot
     // narrow anything, and hiding everyone would be wrong — so it is left off and
     // the screen says so.
     const locationKnown = allCreators.some((c) => !!c.country);
     const countryFilter = filters.countries.length > 0;
     const wantedCountries = filters.countries.map((c) => c.toLowerCase());
+    // The server already matched name or handle; idle, only a short taste is shown.
     const creatorItems = allCreators
-        .filter((c) => !searching || c.name.toLowerCase().includes(needle))
         .filter((c) => !(countryFilter && locationKnown) || wantedCountries.includes((c.country ?? "").toLowerCase()))
-        .slice(0, searching || !showProducts ? 10 : IDLE_CREATORS);
+        .slice(0, searchOn ? undefined : !showProducts ? 10 : IDLE_CREATORS);
+
+    const collectorItems: SearchUserItem[] =
+        !showCollectors || !searchOn
+            ? []
+            : scope === "collectors"
+              ? pagedItems(pagedUsers.data, "users")
+              : (overview.data?.users?.items ?? []);
+    const collectorTotal =
+        !showCollectors || !searchOn
+            ? 0
+            : scope === "collectors"
+              ? pagedTotal(pagedUsers.data, "users")
+              : (overview.data?.users?.total ?? 0);
 
     const remember = () => {
         if (searching) addRecentTerm(debounced);
@@ -212,6 +271,11 @@ export default function SearchScreen() {
     const openCreator = (creator: DiscoverCreatorItem) => {
         remember();
         router.push({ pathname: "/artists/[artistId]", params: { artistId: creator.id } } as never);
+    };
+
+    const openCollector = (user: SearchUserItem) => {
+        remember();
+        router.push({ pathname: "/collectors/[userId]", params: { userId: user.id } } as never);
     };
 
     const activeChips: { key: string; label: string; clear: () => void }[] = [];
@@ -249,16 +313,32 @@ export default function SearchScreen() {
         });
     const filterCount = activeChips.length;
 
+    const sectionsLoading =
+        (showProducts && productSource.isLoading) ||
+        (showCreators && artistSource.isLoading) ||
+        (showCollectors && searchOn && collectorSource.isLoading);
+    const anyError =
+        (showProducts && productSource.isError) ||
+        (showCreators && artistSource.isError) ||
+        (showCollectors && searchOn && collectorSource.isError);
+
     const nothingFound =
         searching &&
-        !products.isLoading &&
-        !products.isError &&
+        !sectionsLoading &&
+        !anyError &&
         productItems.length === 0 &&
-        !creators.isLoading &&
-        creatorItems.length === 0;
+        creatorItems.length === 0 &&
+        collectorItems.length === 0;
 
+    const retryAll = () => {
+        if (showProducts && productSource.isError) void productSource.refetch();
+        if (showCreators && artistSource.isError) void artistSource.refetch();
+        if (showCollectors && searchOn && collectorSource.isError) void collectorSource.refetch();
+    };
+
+    const shownProducts = productsOnly && searchProducts ? productTotal : productItems.length;
     const productsHeading = productsOnly || filterCount > 0
-        ? `${productItems.length} ${productItems.length === 1 ? "product" : "products"}`
+        ? `${shownProducts} ${shownProducts === 1 ? "product" : "products"}`
         : searching
             ? "Products"
             : "Products for you";
@@ -286,7 +366,7 @@ export default function SearchScreen() {
                             value={query}
                             onChangeText={setQuery}
                             onSubmitEditing={() => addRecentTerm(query)}
-                            placeholder="Search products, artists, creators"
+                            placeholder="Search products, artists, collectors"
                             placeholderTextColor="#6b7280"
                             returnKeyType="search"
                             autoCapitalize="none"
@@ -408,29 +488,23 @@ export default function SearchScreen() {
                         {/* Products */}
                         {showProducts && (
                             <View className="gap-3">
-                                <Text className="font-orbitron text-[17px] text-[#111827]">{productsHeading}</Text>
+                                <SectionHeader
+                                    title={productsHeading}
+                                    seeAllLabel={`See all ${productTotal}`}
+                                    onSeeAll={
+                                        searchProducts && !productsOnly && productTotal > productItems.length
+                                            ? () => setScope("products")
+                                            : undefined
+                                    }
+                                />
 
-                                {products.isLoading && (
+                                {productSource.isLoading && (
                                     <View className="items-center py-6">
                                         <ActivityIndicator size="small" color="#2563eb" />
                                     </View>
                                 )}
 
-                                {products.isError && !products.isLoading && (
-                                    <View className="items-center gap-3 py-4">
-                                        <Text className="text-center font-syne text-sm text-[#6b7280]">
-                                            Couldn&apos;t load products. Check your connection.
-                                        </Text>
-                                        <TouchableOpacity
-                                            onPress={() => products.refetch()}
-                                            className="rounded-[30px] bg-[#111827] px-5 py-2"
-                                        >
-                                            <Text className="font-syne-bold text-[13px] text-white">Retry</Text>
-                                        </TouchableOpacity>
-                                    </View>
-                                )}
-
-                                {!products.isLoading && !products.isError && productItems.length === 0 && (
+                                {!productSource.isLoading && !productSource.isError && productItems.length === 0 && (
                                     <Text className="font-syne text-[12px] text-[#6b7280]">
                                         {searching || filterCount > 0 ? "No products match." : "No products yet."}
                                     </Text>
@@ -439,21 +513,34 @@ export default function SearchScreen() {
                                 {productItems.map((item) => (
                                     <ProductRow key={item.id} item={item} onPress={() => openProduct(item)} />
                                 ))}
+
+                                {productsOnly && searchProducts && pagedProducts.hasNextPage && (
+                                    <ShowMore
+                                        loading={pagedProducts.isFetchingNextPage}
+                                        onPress={() => void pagedProducts.fetchNextPage()}
+                                    />
+                                )}
                             </View>
                         )}
 
-                        {/* Creators */}
-                        {showCreators && (creatorItems.length > 0 || creators.isLoading) && (
+                        {/* Artists (idle: Discover's creators) */}
+                        {showCreators && (creatorItems.length > 0 || artistSource.isLoading) && (
                             <View className="gap-3">
-                                <Text className="font-orbitron text-[17px] text-[#111827]">
-                                    {scope === "artists" ? "Artists" : searching || !showProducts ? "Creators" : "Discover creators"}
-                                </Text>
+                                <SectionHeader
+                                    title={searchOn || scope === "artists" ? "Artists" : "Discover creators"}
+                                    seeAllLabel={`See all ${artistTotal}`}
+                                    onSeeAll={
+                                        searchOn && scope === "all" && artistTotal > creatorItems.length
+                                            ? () => setScope("artists")
+                                            : undefined
+                                    }
+                                />
                                 {countryFilter && !locationKnown && (
                                     <Text className="font-syne text-[11px] leading-[16px] text-[#6b7280]">
                                         Artist locations aren&apos;t on file yet, so the country filter can&apos;t narrow this list.
                                     </Text>
                                 )}
-                                {creators.isLoading && (
+                                {artistSource.isLoading && (
                                     <View className="items-center py-6">
                                         <ActivityIndicator size="small" color="#2563eb" />
                                     </View>
@@ -461,6 +548,58 @@ export default function SearchScreen() {
                                 {creatorItems.map((c) => (
                                     <CreatorRow key={c.id} creator={c} onPress={() => openCreator(c)} />
                                 ))}
+                                {searchOn && scope === "artists" && pagedArtists.hasNextPage && (
+                                    <ShowMore
+                                        loading={pagedArtists.isFetchingNextPage}
+                                        onPress={() => void pagedArtists.fetchNextPage()}
+                                    />
+                                )}
+                            </View>
+                        )}
+
+                        {/* Collectors (only while searching: GET /search type=users) */}
+                        {showCollectors && searchOn && (collectorItems.length > 0 || collectorSource.isLoading) && (
+                            <View className="gap-3">
+                                <SectionHeader
+                                    title="Collectors"
+                                    seeAllLabel={`See all ${collectorTotal}`}
+                                    onSeeAll={
+                                        scope === "all" && collectorTotal > collectorItems.length
+                                            ? () => setScope("collectors")
+                                            : undefined
+                                    }
+                                />
+                                {collectorSource.isLoading && (
+                                    <View className="items-center py-6">
+                                        <ActivityIndicator size="small" color="#2563eb" />
+                                    </View>
+                                )}
+                                {collectorItems.map((u) => (
+                                    <UserRow key={u.id} user={u} onPress={() => openCollector(u)} />
+                                ))}
+                                {scope === "collectors" && pagedUsers.hasNextPage && (
+                                    <ShowMore
+                                        loading={pagedUsers.isFetchingNextPage}
+                                        onPress={() => void pagedUsers.fetchNextPage()}
+                                    />
+                                )}
+                            </View>
+                        )}
+
+                        {scope === "collectors" && !searchOn && (
+                            <Text className="font-syne text-[12px] leading-[18px] text-[#6b7280]">
+                                Type a name or @username to find collectors.
+                            </Text>
+                        )}
+
+                        {anyError && !sectionsLoading && (
+                            <View className="items-center gap-3 py-4">
+                                <Text className="text-center font-syne text-sm text-[#6b7280]">
+                                    Couldn&apos;t load results. Check your connection.
+                                </Text>
+                                <TouchableOpacity onPress={retryAll} className="rounded-[30px] bg-[#111827] px-5 py-2">
+                                    <Text className="font-syne-bold text-[13px] text-white">Retry</Text>
+                                </TouchableOpacity>
                             </View>
                         )}
                     </>
@@ -549,6 +688,81 @@ function ScopeChips({ value, onPick }: { value: Scope; onPick: (s: Scope) => voi
                 );
             })}
         </View>
+    );
+}
+
+/** A section title with an optional "See all" link on the right. */
+function SectionHeader({ title, onSeeAll, seeAllLabel }: { title: string; onSeeAll?: () => void; seeAllLabel?: string }) {
+    return (
+        <View className="flex-row items-center justify-between">
+            <Text className="font-orbitron text-[17px] text-[#111827]">{title}</Text>
+            {onSeeAll ? (
+                <TouchableOpacity accessibilityRole="button" hitSlop={8} onPress={onSeeAll}>
+                    <Text className="font-syne-bold text-[12px] text-[#2563eb]">{seeAllLabel ?? "See all"}</Text>
+                </TouchableOpacity>
+            ) : null}
+        </View>
+    );
+}
+
+/** "Show more" under a paged list (the next page of GET /search). */
+function ShowMore({ loading, onPress }: { loading: boolean; onPress: () => void }) {
+    return (
+        <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Show more results"
+            disabled={loading}
+            activeOpacity={0.85}
+            onPress={onPress}
+            className="h-[44px] items-center justify-center rounded border border-[#dbeafe] bg-white"
+        >
+            {loading ? (
+                <ActivityIndicator size="small" color="#2563eb" />
+            ) : (
+                <Text className="font-syne-bold text-[13px] text-[#111827]">Show more</Text>
+            )}
+        </TouchableOpacity>
+    );
+}
+
+/** A collector row: photo, name, @handle (and a PRIVATE tag), opening their profile page. */
+function UserRow({ user, onPress }: { user: SearchUserItem; onPress: () => void }) {
+    const name = user.fullName || (user.handle ? `@${user.handle}` : "Collector");
+    return (
+        <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${name} profile`}
+            activeOpacity={0.85}
+            onPress={onPress}
+            className="flex-row items-center gap-3 rounded border border-[#dbeafe] bg-white p-3"
+        >
+            {user.avatarUrl ? (
+                <Image
+                    source={{ uri: user.avatarUrl }}
+                    resizeMode="cover"
+                    style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: "#eff6ff" }}
+                />
+            ) : (
+                <View className="size-12 items-center justify-center rounded-full bg-[#eff6ff]">
+                    <User size={20} color="#2563eb" />
+                </View>
+            )}
+            <View className="flex-1 gap-[3px]">
+                <Text numberOfLines={1} className="font-orbitron text-[14px] text-[#111827]">{name}</Text>
+                <View className="flex-row items-center gap-1.5">
+                    <Text numberOfLines={1} className="shrink font-syne text-[11px] text-[#6b7280]">
+                        {user.handle ? `@${user.handle}` : "Collector"}
+                    </Text>
+                    {user.isPrivate && (
+                        <View className="flex-row items-center gap-1 rounded bg-[#f3f4f6] px-1.5 py-0.5">
+                            <Lock size={9} color="#6b7280" />
+                            <Text className="font-syne-semibold text-[9px] text-[#6b7280]">PRIVATE</Text>
+                        </View>
+                    )}
+                </View>
+            </View>
+            <Text className="font-syne-bold text-[12px] text-[#2563eb]">View</Text>
+        </TouchableOpacity>
     );
 }
 
@@ -681,7 +895,7 @@ function FiltersPage({
 
                     {draftScope === "artists" ? (
                         <CountrySection selected={draft.countries} onChange={(next) => set("countries", next)} />
-                    ) : draftScope === "creators" ? null : (
+                    ) : draftScope === "collectors" ? null : (
                     <>
                     <View className="gap-3">
                         <Text className="font-orbitron text-[17px] text-[#111827]">Category</Text>

@@ -4,7 +4,7 @@ import { getMarketState, isSendableMarketId } from '@/features/market/store/mark
  * `?marketId=` on every price-bearing read, added in ONE place so no screen can
  * forget it (`useApi().request` calls this for every request).
  *
- * Sent on GET /discover, /discover/products, /marketplace, /marketplace/listings,
+ * Sent on GET /discover, /discover/products, /search, /marketplace, /marketplace/listings,
  * /products/:id, /products/code/:code, and GET + POST /cart. NOT sent on the plain
  * product list (`/products`), the wishlist, or `DELETE /cart…`, which ignore it.
  * `/checkout/quote` and `/checkout` take `marketId` in their JSON body instead.
@@ -13,7 +13,7 @@ import { getMarketState, isSendableMarketId } from '@/features/market/store/mark
  * back), but a non-uuid is never even sent.
  */
 const PRICED_PATHS: RegExp[] = [
-    /^\/api\/v1\/discover(\/products)?$/,
+    /^\/api\/v1\/(discover(\/products)?|search)$/,
     /^\/api\/v1\/marketplace(\/listings)?$/,
     /^\/api\/v1\/products\/(code\/)?[^/?#]+$/,
     /^\/api\/v1\/cart$/,
