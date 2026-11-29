@@ -82,3 +82,52 @@ export interface CollectionStats {
         percentage: number
     }
 }
+
+/**
+ * One collection's progress, as the server counts it: the collection's released
+ * drops, and the ones you hold a claimed unit of (one per drop; paid but
+ * unclaimed does not count). Same rule the collection reward unlocks on.
+ */
+export interface CollectionSetProgress {
+    owned: number
+    total: number
+    missing: number
+    /** round(owned / total × 100); 0 when total is 0. */
+    percentage: number
+    /** total > 0 and nothing missing. */
+    complete: boolean
+}
+
+/** One drop of a collection's set, flagged owned or missing. */
+export interface CollectionSetDrop {
+    id: string
+    name: string
+    imageUrl: string | null
+    rarity: string | null
+    category: string | null
+    artist: { id: string; name: string; slug: string } | null
+    totalSupply: number | null
+    rewardPoints: number | null
+    /** POST /checkout would accept it now. */
+    isPurchasable: boolean
+    /** e.g. NO_PRICE, NOT_AVAILABLE_IN_REGION. */
+    unavailableReason: string | null
+    /** You hold a claimed unit of it; null for a guest. */
+    owned: boolean | null
+}
+
+/** GET /api/v1/collections/:collectionId/progress — a collection's whole set, owned and missing. */
+export interface CollectionSet {
+    collection: {
+        id: string
+        name: string
+        slug: string
+        description: string | null
+        heroImageUrl: string | null
+        artist: { id: string; name: string; slug: string }
+    }
+    /** Null for a guest. */
+    progress: CollectionSetProgress | null
+    /** Release order. */
+    drops: CollectionSetDrop[]
+}

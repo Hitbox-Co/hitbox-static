@@ -16,6 +16,11 @@ export const COLLECTION_ROUTES = {
      * profile is PUBLIC (else 403). Token optional: the owner's own token gets the whole shelf.
      */
     user: (userId: string) => `/api/v1/collections/user/${encodeURIComponent(userId)}`,
+    /**
+     * GET — one collection's whole set: every released drop flagged owned or missing,
+     * plus my progress. Public; a token fills in `owned` and `progress` (guests get null).
+     */
+    progress: (collectionId: string) => `/api/v1/collections/${encodeURIComponent(collectionId)}/progress`,
 } as const
 
 /** TanStack Query keys for the collections feature. */
@@ -24,6 +29,7 @@ export const collectionKeys = {
     me: (filters: MyCollectionFilters = {}) => ['collections', 'me', filters] as const,
     stats: ['collections', 'me', 'stats'] as const,
     user: (userId: string, filters: UserCollectionFilters = {}) => ['collections', 'user', userId, filters] as const,
+    progress: (collectionId: string) => ['collections', 'progress', collectionId] as const,
 }
 
 function withQuery(path: string, params: URLSearchParams) {

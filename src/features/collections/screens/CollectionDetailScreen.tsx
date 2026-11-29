@@ -6,44 +6,47 @@ import { ActivityIndicator, Image as RNImage, ScrollView, Text, TouchableOpacity
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useRewardTeaser } from "@/features/rewards/api/getRewards";
+import { ApiRequestError } from "@/lib/api";
+import { useCollectionProgress } from "../api/getCollectionProgress";
 import { COLLECTION_PLACEHOLDER_IMAGE } from "../utils/mapCollectionItem";
-import { useAllMyItems, useCollectionProducts } from "../api/getCollectionProducts";
 
 type Tab = "all" | "owned" | "missing";
 
 /**
  * One artist collection — Figma C07 "Orbit · Owned products". The navy hero, an
- * "owned / total" progress card, All / Owned / Missing tabs and a two-column grid.
+ * "owned / total" progress card, All / Owned / Missing tabs and a two-column grid
+ * where the drops you do not own yet are veiled and say "Not owned yet".
  *
- * Real data: every drop in the collection is `GET /products?collectionId=`; what
- * you own is your shelf. "Owned" is counted in drops (two copies of one drop
- * count once). The API has no endpoint for a collection's own name or blurb, so
- * the title comes from the collection's reward when it has one (its name, cover
- * and artist), and otherwise from the artist. A collection with a reward also
- * shows what completing it unlocks.
+ * Real data, one call: `GET /collections/:collectionId/progress` — the collection's
+ * own name, blurb and cover, my progress (owned of the released drops, where
+ * "owned" means a claimed unit; paid but unclaimed does not count) and every drop
+ * flagged `owned`. The tabs filter that list on the phone. A guest gets
+ * `owned: null` and no progress, so the progress card and tabs are left out.
+ * A collection with a reward also shows what completing it unlocks.
  */
 export default function CollectionDetailScreen({ collectionId }: { collectionId?: string }) {
   const [tab, setTab] = useState<Tab>("all");
 
-  const { products, total, isLoading, isError, refetch } = useCollectionProducts(collectionId);
-  const { items: mine } = useAllMyItems();
+  const { data, isLoading, isError, error, refetch } = useCollectionProgress(collectionId);
   const teaser = useRewardTeaser(collectionId).data;
 
-  const ownedIds = new Set(mine.map((i) => i.product.id));
-  const ownedProducts = products.filter((p) => ownedIds.has(p.id));
-  const missingProducts = products.filter((p) => !ownedIds.has(p.id));
+  const drops = data?.drops ?? [];
+  const progress = data?.progress ?? null;
+  const ownedDrops = drops.filter((d) => d.owned === true);
+  const missingDrops = drops.filter((d) => d.owned === false);
 
-  const count = products.length;
-  const owned = ownedProducts.length;
-  const missing = missingProducts.length;
-  const pct = count > 0 ? Math.round((owned / count) * 100) : 0;
+  const count = drops.length;
+  const owned = ownedDrops.length;
+  const missing = missingDrops.length;
+  const notFound = error instanceof ApiRequestError && error.status === 404;
 
-  const artist = teaser?.collection.artist.name ?? products.find((p) => p.artistName)?.artistName ?? null;
-  const title = teaser?.collection.name ?? (artist ? `${artist} collection` : "Collection");
+  const title = data?.collection.name ?? "Collection";
+  const artist = data?.collection.artist.name ?? null;
+  const description = data?.collection.description?.trim() || null;
   const heroImage =
-    teaser?.collection.heroImageUrl ?? ownedProducts[0]?.imageUrl ?? products[0]?.imageUrl ?? COLLECTION_PLACEHOLDER_IMAGE;
+    data?.collection.heroImageUrl ?? ownedDrops[0]?.imageUrl ?? drops[0]?.imageUrl ?? COLLECTION_PLACEHOLDER_IMAGE;
 
-  const shown = tab === "owned" ? ownedProducts : tab === "missing" ? missingProducts : products;
+  const shown = tab === "owned" ? ownedDrops : tab === "missing" ? missingDrops : drops;
 
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: "#f6f9fc" }}>
@@ -68,110 +71,129 @@ export default function CollectionDetailScreen({ collectionId }: { collectionId?
       <View className="h-px bg-[#e5e7eb]" />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 16 }}>
-        {/* Hero */}
-        <View className="h-[150px] flex-row overflow-hidden rounded-lg bg-[#0b1b36]">
-          <View className="flex-1 justify-center gap-1 p-4">
-            {!!artist && (
-              <Text numberOfLines={1} className="font-syne-bold text-[10px] tracking-[0.8px] text-[#4ade80]">
-                {artist.toUpperCase()}
-              </Text>
-            )}
-            <Text numberOfLines={2} className="font-syne-bold text-[26px] leading-[30px] text-white">{title}</Text>
-            <Text className="font-syne text-[11px] text-[#94a3b8]">
-              {count} {count === 1 ? "drop" : "drops"}
-            </Text>
-          </View>
-          <Image source={{ uri: heroImage }} style={{ width: "44%", height: "100%", backgroundColor: "#1f2f4d" }} contentFit="cover" />
-        </View>
-
         {isLoading && <ActivityIndicator size="small" color="#2563eb" />}
 
         {isError && (
           <View className="items-center gap-3 py-4">
-            <Text className="font-syne text-[13px] text-[#6b7280]">Couldn&apos;t load this collection.</Text>
-            <TouchableOpacity onPress={() => refetch()} className="rounded-[30px] bg-[#111827] px-5 py-2">
-              <Text className="font-syne-bold text-[13px] text-white">Retry</Text>
+            <Text className="font-syne text-[13px] text-[#6b7280]">
+              {notFound ? "This collection isn't available." : "Couldn't load this collection."}
+            </Text>
+            <TouchableOpacity
+              onPress={() => (notFound ? router.back() : refetch())}
+              className="rounded-[30px] bg-[#111827] px-5 py-2"
+            >
+              <Text className="font-syne-bold text-[13px] text-white">{notFound ? "Go Back" : "Retry"}</Text>
             </TouchableOpacity>
           </View>
         )}
 
-        {!isLoading && !isError && (
+        {!!data && (
           <>
-            {/* Progress */}
-            <View className="gap-2 rounded-lg bg-white p-4">
-              <View className="flex-row items-center justify-between">
-                <Text className="font-syne-bold text-[20px] text-[#111827]">{owned} / {count} owned</Text>
-                <Text className="font-syne-bold text-[13px] text-[#111827]">{pct}%</Text>
+            {/* Hero */}
+            <View className="h-[150px] flex-row overflow-hidden rounded-lg bg-[#0b1b36]">
+              <View className="flex-1 justify-center gap-1 p-4">
+                {!!artist && (
+                  <Text numberOfLines={1} className="font-syne-bold text-[10px] tracking-[0.8px] text-[#4ade80]">
+                    {artist.toUpperCase()}
+                  </Text>
+                )}
+                <Text numberOfLines={2} className="font-syne-bold text-[26px] leading-[30px] text-white">{title}</Text>
+                <Text numberOfLines={2} className="font-syne text-[11px] leading-[16px] text-[#94a3b8]">
+                  {description ?? `${count} ${count === 1 ? "drop" : "drops"}`}
+                </Text>
               </View>
-              <View className="h-[6px] overflow-hidden rounded-full bg-[#e5e7eb]">
-                <View className="h-full rounded-full bg-black" style={{ width: `${pct}%` }} />
-              </View>
-              <Text className="font-syne text-[11px] text-[#6b7280]">
-                {missing === 0 && count > 0 ? "You own every drop in this collection." : `${missing} more to complete the set.`}
-              </Text>
+              <Image source={{ uri: heroImage }} style={{ width: "44%", height: "100%", backgroundColor: "#1f2f4d" }} contentFit="cover" />
             </View>
 
+            {/* Progress */}
+            {!!progress && (
+              <View className="gap-2 rounded-lg bg-white p-4">
+                <View className="flex-row items-center justify-between">
+                  <Text className="font-syne-bold text-[20px] text-[#111827]">{progress.owned} / {progress.total} owned</Text>
+                  <Text className="font-syne-bold text-[13px] text-[#111827]">{progress.percentage}%</Text>
+                </View>
+                <View className="h-[6px] overflow-hidden rounded-full bg-[#e5e7eb]">
+                  <View className="h-full rounded-full bg-black" style={{ width: `${progress.percentage}%` }} />
+                </View>
+                <Text className="font-syne text-[11px] text-[#6b7280]">
+                  {progress.complete ? "You own every drop in this collection." : `${progress.missing} more to complete the set.`}
+                </Text>
+              </View>
+            )}
+
+            {!progress && (
+              <Text className="font-syne text-[12px] leading-[18px] text-[#6b7280]">Sign in to see which of these you own.</Text>
+            )}
+
             {/* Tabs */}
-            <View className="flex-row gap-1 rounded bg-white p-1">
-              {(
-                [
-                  { id: "all", label: `All ${count}` },
-                  { id: "owned", label: `Owned ${owned}` },
-                  { id: "missing", label: `Missing ${missing}` },
-                ] as { id: Tab; label: string }[]
-              ).map((t) => {
-                const active = t.id === tab;
-                return (
-                  <TouchableOpacity
-                    key={t.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    activeOpacity={0.85}
-                    onPress={() => setTab(t.id)}
-                    className={`h-8 flex-1 items-center justify-center rounded ${active ? "bg-black" : ""}`}
-                  >
-                    <Text className={`font-syne-semibold text-[11.5px] ${active ? "text-white" : "text-[#6b7280]"}`}>{t.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            {!!progress && (
+              <View className="flex-row gap-2">
+                {(
+                  [
+                    { id: "all", label: `All ${count}` },
+                    { id: "owned", label: `Owned ${owned}` },
+                    { id: "missing", label: `Missing ${missing}` },
+                  ] as { id: Tab; label: string }[]
+                ).map((t) => {
+                  const active = t.id === tab;
+                  return (
+                    <TouchableOpacity
+                      key={t.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      activeOpacity={0.85}
+                      onPress={() => setTab(t.id)}
+                      className={`h-9 flex-1 items-center justify-center rounded ${active ? "bg-black" : "bg-white"}`}
+                    >
+                      <Text className={`font-syne-semibold text-[11.5px] ${active ? "text-white" : "text-[#374151]"}`}>{t.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
 
             {/* Grid */}
             {shown.length === 0 ? (
               <Text className="py-6 text-center font-syne text-[13px] text-[#6b7280]">
-                {tab === "owned" ? "You don't own any drop in this collection yet." : "Nothing missing — the set is complete."}
+                {tab === "owned"
+                  ? "You don't own any drop in this collection yet."
+                  : tab === "missing"
+                    ? "Nothing missing — the set is complete."
+                    : "No drops in this collection yet."}
               </Text>
             ) : (
               <View className="flex-row flex-wrap justify-between gap-y-3">
-                {shown.map((p) => {
-                  const isOwned = ownedIds.has(p.id);
+                {shown.map((d) => {
+                  const status = d.owned === true ? "owned" : d.owned === false ? "not owned yet" : null;
                   return (
                     <TouchableOpacity
-                      key={p.id}
+                      key={d.id}
                       accessibilityRole="button"
-                      accessibilityLabel={`${p.name}, ${isOwned ? "owned" : "not owned yet"}`}
+                      accessibilityLabel={status ? `${d.name}, ${status}` : d.name}
                       activeOpacity={0.85}
-                      onPress={() => router.push({ pathname: "/collectible/[productId]", params: { productId: p.id, collectionId } } as never)}
+                      onPress={() => router.push({ pathname: "/collectible/[productId]", params: { productId: d.id, collectionId } } as never)}
                       style={{ width: "48.5%" }}
                       className="overflow-hidden rounded-lg bg-white"
                     >
                       <View>
                         <Image
-                          source={{ uri: p.imageUrl ?? COLLECTION_PLACEHOLDER_IMAGE }}
+                          source={{ uri: d.imageUrl ?? COLLECTION_PLACEHOLDER_IMAGE }}
                           style={{ width: "100%", aspectRatio: 1.15, backgroundColor: "#e5e7eb" }}
                           contentFit="cover"
                         />
                         {/* Not owned yet: the picture is veiled, not removed */}
-                        {!isOwned && <View className="absolute inset-0 bg-[#eef2f7]/60" />}
+                        {d.owned === false && <View className="absolute inset-0 bg-[#eef2f7]/60" />}
                       </View>
                       <View className="gap-0.5 p-2.5">
-                        <Text numberOfLines={1} className="font-syne-bold text-[12px] text-[#111827]">{p.name}</Text>
-                        <View className="flex-row items-center gap-1">
-                          {isOwned && <Check size={11} color="#111827" />}
-                          <Text className={`font-syne-semibold text-[10px] ${isOwned ? "text-[#111827]" : "text-[#6b7280]"}`}>
-                            {isOwned ? "Owned" : "Not owned yet"}
-                          </Text>
-                        </View>
+                        <Text numberOfLines={1} className="font-syne-bold text-[12px] text-[#111827]">{d.name}</Text>
+                        {status !== null && (
+                          <View className="flex-row items-center gap-1">
+                            {d.owned === true && <Check size={11} color="#111827" />}
+                            <Text className={`font-syne-semibold text-[10px] ${d.owned === true ? "text-[#111827]" : "text-[#6b7280]"}`}>
+                              {d.owned === true ? "Owned" : "Not owned yet"}
+                            </Text>
+                          </View>
+                        )}
                       </View>
                     </TouchableOpacity>
                   );
@@ -202,25 +224,26 @@ export default function CollectionDetailScreen({ collectionId }: { collectionId?
               </View>
             )}
 
-            {tab === "missing" ? (
-              <View className="gap-1 rounded bg-[#eef2f7] p-4">
-                <Text className="font-syne-bold text-[16px] text-[#111827]">
-                  {missing > 0 ? "Your next great find is waiting" : "Set complete"}
-                </Text>
-                <Text className="font-syne text-[12px] leading-[18px] text-[#6b7280]">
-                  {missing > 0
-                    ? `Explore the ${missing} ${missing === 1 ? "product" : "products"} you're missing and get closer to completing ${title}.`
-                    : `You own every drop in ${title}.`}
-                </Text>
-              </View>
-            ) : (
-              <View className="gap-1 rounded bg-[#eef2f7] p-4">
-                <Text className="font-syne-bold text-[14px] text-[#111827]">Your authenticated finds</Text>
-                <Text className="font-syne text-[12px] leading-[18px] text-[#6b7280]">
-                  {`These ${owned} ${owned === 1 ? "product is" : "products are"} part of your public collection when your profile is public and the item is set to public.`}
-                </Text>
-              </View>
-            )}
+            {!!progress &&
+              (tab === "missing" ? (
+                <View className="gap-1 rounded bg-[#eef2f7] p-4">
+                  <Text className="font-syne-bold text-[16px] text-[#111827]">
+                    {missing > 0 ? "Your next great find is waiting" : "Set complete"}
+                  </Text>
+                  <Text className="font-syne text-[12px] leading-[18px] text-[#6b7280]">
+                    {missing > 0
+                      ? `Explore the ${missing} ${missing === 1 ? "product" : "products"} you're missing and get closer to completing ${title}.`
+                      : `You own every drop in ${title}.`}
+                  </Text>
+                </View>
+              ) : (
+                <View className="gap-1 rounded bg-[#eef2f7] p-4">
+                  <Text className="font-syne-bold text-[14px] text-[#111827]">Your authenticated finds</Text>
+                  <Text className="font-syne text-[12px] leading-[18px] text-[#6b7280]">
+                    {`These ${owned} ${owned === 1 ? "product is" : "products are"} part of your public collection when your profile is public and the item is set to public.`}
+                  </Text>
+                </View>
+              ))}
           </>
         )}
       </ScrollView>
