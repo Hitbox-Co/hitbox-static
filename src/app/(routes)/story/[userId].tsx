@@ -3,8 +3,12 @@ import React from "react";
 
 import PurchaseStoryScreen from "@/features/profile/screens/PurchaseStoryScreen";
 
-/** A collector's newest item as a story card (yours too). Full screen. */
+/**
+ * A purchase story, full screen: your own (what you bought in the last 24 hours)
+ * or a collector's newest shared item. `?visitor=1` shows your own profile the way
+ * others see it.
+ */
 export default function PurchaseStoryRoute() {
-    const { userId } = useLocalSearchParams<{ userId?: string }>();
-    return <PurchaseStoryScreen userId={userId ? String(userId) : undefined} />;
+    const { userId, visitor } = useLocalSearchParams<{ userId?: string; visitor?: string }>();
+    return <PurchaseStoryScreen userId={userId ? String(userId) : undefined} visitor={visitor === "1"} />;
 }

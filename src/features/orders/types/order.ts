@@ -222,3 +222,58 @@ export interface OrderFilters {
     /** int 1–50, default 10. */
     limit?: number
 }
+
+/** One paid order inside the window of GET /api/v1/orders/recent-purchases. */
+export interface RecentPurchase {
+    /** GET /orders/:orderId for the full detail. */
+    orderId: string
+    reference: string | null
+    status: OrderStatus
+    statusLabel: string
+    /** The window runs from this, not from when the order was placed. */
+    paidAt: string
+    drop: {
+        /** GET /products/:id */
+        id: string
+        name: string
+        code: string
+        /** Null if the drop has no image. */
+        imageUrl: string | null
+        artistName: string | null
+    }
+    /** Null for a drop without variants. */
+    variantLabel: string | null
+    quantity: number
+    amount: string
+    currency: string
+}
+
+/** Each drop bought in the window, once. */
+export interface RecentPurchasedDrop {
+    id: string
+    name: string
+    code: string
+    imageUrl: string | null
+    artistName: string | null
+    /** Paid orders for this drop in the window. */
+    purchaseCount: number
+    lastPurchasedAt: string
+}
+
+/**
+ * GET /api/v1/orders/recent-purchases 🔒 — what I bought in the last 24 hours (or
+ * `hours`, 1–168). Counts paid orders still standing (PAID → DELIVERED); unpaid,
+ * cancelled and refunded orders are not purchases. Nothing bought is a 200 with
+ * `hasPurchased: false` and empty lists, not an error. Capped at 100 orders.
+ */
+export interface RecentPurchases {
+    hasPurchased: boolean
+    windowHours: number
+    /** Start of the window. */
+    since: string
+    count: number
+    /** Newest payment first. */
+    purchases: RecentPurchase[]
+    /** Most recently bought first. */
+    drops: RecentPurchasedDrop[]
+}

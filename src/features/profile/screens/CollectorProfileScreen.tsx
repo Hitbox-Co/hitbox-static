@@ -10,6 +10,7 @@ import { collectionErrorMessage } from '@/features/collections/api/collectionErr
 import { useUserCollection } from '@/features/collections/api/getUserCollection'
 import { CollectionItem } from '@/features/collections/types/collection'
 import { DISCOVER_PLACEHOLDER_IMAGE } from '@/features/discover/utils/format'
+import { useRecentPurchases } from '@/features/orders/api/getRecentPurchases'
 import { followErrorMessage, useFollowUser } from '@/features/follows/api/follows'
 import { ApiRequestError } from '@/lib/api'
 import { describeApiError } from '@/lib/api-errors'
@@ -161,6 +162,12 @@ function PublicProfile({ profile, preview }: { profile: Profile; preview: boolea
     const hitPoints = visibleItems.reduce((sum, i) => sum + (i.product.rewardPoints || 0), 0)
     const morePointsOnShelf = (shelf.data?.meta.total ?? 0) > (shelf.data?.data.length ?? 0)
 
+    // Your own story is what you bought in the last 24 hours (GET /orders/recent-purchases);
+    // a visitor's is the collector's newest shared item (nothing records other people's orders).
+    const ownStory = profile.viewer?.isSelf === true && !preview
+    const recent = useRecentPurchases({ enabled: ownStory })
+    const hasStory = ownStory ? recent.data?.hasPurchased === true : !!newestItem
+
     const stats = [
         { value: profile.stats.claimedItems, label: 'Items owned', onPress: undefined as (() => void) | undefined },
         { value: profile.stats.artistCollections, label: 'Collections', onPress: undefined },
@@ -250,11 +257,11 @@ function PublicProfile({ profile, preview }: { profile: Profile; preview: boolea
                 </TouchableOpacity>
             )}
 
-            {!!newestItem && (
+            {hasStory && (
                 <TouchableOpacity
                     accessibilityRole="button"
                     activeOpacity={0.85}
-                    onPress={() => router.push({ pathname: '/story/[userId]', params: { userId: profile.id } } as never)}
+                    onPress={() => router.push({ pathname: '/story/[userId]', params: { userId: profile.id, ...(preview ? { visitor: '1' } : {}) } } as never)}
                     className="h-[46px] items-center justify-center rounded-[2px] border-[1.5px] border-[#111827] bg-white"
                 >
                     <Text className="font-syne-bold text-[13px] text-[#111827]">View newest purchase →</Text>
