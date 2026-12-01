@@ -59,10 +59,14 @@ export function useFollowArtist() {
             const path = FOLLOW_ROUTES.artist(artistId)
             return follow ? api.post<FollowResult>(path) : api.delete(path).then(() => null)
         },
-        onSuccess: () => {
-            void queryClient.invalidateQueries({ queryKey: followKeys.all })
-            void queryClient.invalidateQueries({ queryKey: queryKeys.me })
-        },
+        // Returned, so the mutation stays pending until my following list has been
+        // re-read. Otherwise the caller's optimistic state is dropped the moment the
+        // POST/DELETE answers and the button snaps back to the stale list.
+        onSuccess: () =>
+            Promise.all([
+                queryClient.invalidateQueries({ queryKey: followKeys.all }),
+                queryClient.invalidateQueries({ queryKey: queryKeys.me }),
+            ]),
     })
 }
 
@@ -127,8 +131,9 @@ export function useFollowCounts(userId: string | undefined, enabledWhen = true) 
 
 /**
  * Whether I follow this artist. Drop and creator cards don't say, so it is
- * read from my own `following?type=artists` list (first 50 — the API's max page).
- * Null while unknown (signed out, loading, or my id not yet known).
+ * read from my own `following?type=artists` list, every page (50 is the API's
+ * max page, and someone can follow more than that). Null while unknown (signed
+ * out, loading, or my id not yet known).
  */
 export function useIsFollowingArtist(artistId: string | undefined): boolean | null {
     const api = useApi()
@@ -137,11 +142,19 @@ export function useIsFollowingArtist(artistId: string | undefined): boolean | nu
     const myId = isSignedIn ? me?.id : undefined
     const { data } = useQuery({
         queryKey: [...followKeys.following(myId ?? '', 'artists', 50), 'mine'],
-        queryFn: () => api.getPage<FollowArtistView>(buildFollowingPath(myId!, 'artists', 1, 50)),
+        queryFn: async () => {
+            const ids = new Set<string>()
+            for (let page = 1; page <= 20; page++) {
+                const res = await api.getPage<FollowArtistView>(buildFollowingPath(myId!, 'artists', page, 50))
+                res.data.forEach((a) => ids.add(a.id))
+                if (page >= (res.meta.totalPages ?? 1)) break
+            }
+            return ids
+        },
         enabled: isUuid(myId) && !!artistId,
         retry: (count, err) => !isFinal(err) && count < 2,
         staleTime: 1000 * 30,
     })
     if (!data || !artistId) return null
-    return data.data.some((a) => a.id === artistId)
+    return data.has(artistId)
 }

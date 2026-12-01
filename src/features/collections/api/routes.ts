@@ -21,6 +21,11 @@ export const COLLECTION_ROUTES = {
      * plus my progress. Public; a token fills in `owned` and `progress` (guests get null).
      */
     progress: (collectionId: string) => `/api/v1/collections/${encodeURIComponent(collectionId)}/progress`,
+    /**
+     * GET — an artist's public collections, each with MY progress (owned of total).
+     * Public; a token fills in `progress` (guests get null). `?page=&limit=` (≤ 50).
+     */
+    artist: (artistId: string) => `/api/v1/collections/artist/${encodeURIComponent(artistId)}`,
 } as const
 
 /** TanStack Query keys for the collections feature. */
@@ -30,6 +35,7 @@ export const collectionKeys = {
     stats: ['collections', 'me', 'stats'] as const,
     user: (userId: string, filters: UserCollectionFilters = {}) => ['collections', 'user', userId, filters] as const,
     progress: (collectionId: string) => ['collections', 'progress', collectionId] as const,
+    artist: (artistId: string) => ['collections', 'artist', artistId] as const,
 }
 
 function withQuery(path: string, params: URLSearchParams) {

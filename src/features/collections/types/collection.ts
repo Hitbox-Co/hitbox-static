@@ -131,3 +131,22 @@ export interface CollectionSet {
     /** Release order. */
     drops: CollectionSetDrop[]
 }
+
+/** One collection card on an artist's profile, with MY progress (null for a guest). */
+export interface ArtistCollectionCard {
+    /** The collectionId — opens GET /collections/:collectionId/progress. */
+    id: string
+    name: string
+    slug: string
+    description: string | null
+    heroImageUrl: string | null
+    /** Released drops, the "of N". */
+    totalDrops: number
+    progress: CollectionSetProgress | null
+}
+
+/** GET /api/v1/collections/artist/:artistId — an artist's public collections, each with my progress. */
+export interface ArtistCollections {
+    artist: { id: string; name: string; slug: string }
+    items: ArtistCollectionCard[]
+}

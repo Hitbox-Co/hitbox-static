@@ -1,25 +1,40 @@
-import { InstagramSvg } from '@/components/icons/InstagramIcon';
-import { XSvg } from '@/components/icons/XIcon';
-import { YoutubeSvg } from '@/components/icons/YoutubeIcon';
-import { MultiBorderImageContainer } from '@/components/MultiBorderImageContainer';
 import { useAuth } from '@clerk/clerk-expo';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { UserRoundCheck, UserRoundPlus, Verified } from 'lucide-react-native';
+import { UserRound, Verified } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { Alert, ImageBackground, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Text, TouchableOpacity, View } from 'react-native';
 
 import { followErrorMessage, useFollowArtist, useIsFollowingArtist } from '@/features/follows/api/follows';
 import { isUuid } from '@/features/follows/api/routes';
 import Header from './Header';
 
-export default function ProfileSection({ artist, artistId }: {
-    artist: {
-        name: string;
-        handle: string;
-        bio: string
-    }
-    /** The artist's id (from Discover's creators / drop cards) — drives the real Follow button. */
-    artistId?: string
+/**
+ * The top of an artist's page (Figma "Artist profile"): the cover with back, bell
+ * and share floating on it, the round avatar overlapping it, the name with the
+ * verified tick, the @handle, and a full-width Follow button.
+ *
+ * Only what the API gives is shown: name, handle, avatar, cover and the drop
+ * count. There is no public bio, genre, social link or follower count, so those
+ * parts of the frame are left out rather than filled with sample text. Follow is
+ * real (`POST` / `DELETE /follows/artists/:id`).
+ */
+export default function ProfileSection({
+    artistId,
+    name,
+    handle,
+    avatarUrl,
+    coverUrl,
+    dropCount,
+}: {
+    /** The artist's id (from Discover's creators / drop cards): drives the real Follow button. */
+    artistId?: string;
+    name: string;
+    /** The artist's slug, without "@". */
+    handle: string | null;
+    avatarUrl: string | null;
+    coverUrl: string | null;
+    dropCount: number | null;
 }) {
     const { isSignedIn } = useAuth();
     const isFollowing = useIsFollowingArtist(artistId);
@@ -49,96 +64,51 @@ export default function ProfileSection({ artist, artistId }: {
     };
 
     return (
-        <View className="bg-white w-full">
-            {/* Sticky Header Section */}
-            <Header />
-
-            {/* Cover Image */}
-            <View className="relative w-full h-48 bg-[#eff6ff]">
-                <ImageBackground
-                    source={{ uri: 'https://images.unsplash.com/photo-1459749411175-04bf5292ceea?q=80&w=1170&auto=format&fit=crop' }}
-                    className="w-full h-full"
-                    resizeMode="cover"
-                />
-
-                {/* PROFILE IMAGE OVERLAP */}
-                <View className="absolute -bottom-[70px] left-6 right-6 z-20 flex-row items-end gap-x-4">
-
-                    {/* Profile Avatar Image */}
-                    <MultiBorderImageContainer
-                        source={{ uri: 'https://picsum.photos/150/150?random=11' }}
-                    />
-
-                    {/* ARTIST NAME & HANDLE WRAPPER */}
-                    {/* flex-1 is critical here! It forces the text container to fill the remaining width and wrap lines instead of overflowing the screen */}
-                    <View className="flex-1 pb-1">
-
-                        {/* Name and Verification Badge */}
-                        <View className="flex-row items-center gap-x-1.5 flex-wrap">
-                            <Text className="text-[#111827] text-2xl font-orbitron text-left" numberOfLines={1}>
-                                {artist.name}
-                            </Text>
-                            <Verified size={18} color="white" fill="#2563eb" />
-                        </View>
-
-                        {/* Handle */}
-                        <Text className="text-[#6b7280] text-sm font-syne-semibold mt-0.5 text-left" numberOfLines={1}>
-                            {artist.handle}
-                        </Text>
-
-                        {/* Bio text - now wraps correctly thanks to flex-1 on the parent */}
-
-                    </View>
-                </View>
-                <Text className="text-[#111827] px-8 text-sm mt-20 font-syne text-left" numberOfLines={2}>
-                    {artist.bio}
-                </Text>
+        <View className="w-full bg-white">
+            {/* Cover, with the floating buttons */}
+            <View className="h-[210px] w-full bg-[#dbeafe]">
+                {!!coverUrl && <Image source={{ uri: coverUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" />}
+                <Header artistId={artistId} name={name} />
             </View>
 
-            {/* MAIN CONTENT BLOCK  */}
-            <View className="px-6 pt-[115px] pb-4">
-
-                {/* FOLLOW ACTION BUTTON */}
-                <View className="flex-row items-center justify-between mt-4">
-
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel={on ? 'Unfollow artist' : 'Follow artist'}
-                        onPress={onFollowPress}
-                        disabled={followArtist.isPending || !isUuid(artistId)}
-                        className={`h-[44px] px-5 gap-x-2 rounded-[30px] flex-row items-center justify-center ${on ? 'bg-white border border-[#dbeafe]' : 'bg-black'}`}
-                    >
-                        {on ? <UserRoundCheck size={20} color={"#111827"} /> : <UserRoundPlus size={20} color={"white"} />}
-                        <Text className={`${on ? 'text-[#111827]' : 'text-white'} font-syne-bold text-sm`}>
-                            {on ? 'Following' : 'Follow'}
-                        </Text>
-                    </TouchableOpacity>
-
-                    {/* Socials Icon */}
-                    <View className="flex-row items-start justify-between gap-x-4">
-
-                        <View className="flex-row gap-4 min-w-[70px]">
-                            <View className="flex-row items-center gap-x-2">
-
-                                <InstagramSvg />
-
-                            </View>
-
-                            <View className="flex-row items-center gap-x-2">
-
-                                <XSvg />
-
-                            </View>
-
-                            <View className="flex-row items-center gap-x-2">
-
-                                <YoutubeSvg />
-
-                            </View>
+            <View className="gap-3 px-5">
+                {/* Avatar overlaps the cover; the drop count sits beside it */}
+                <View className="-mt-12 flex-row items-end gap-4">
+                    {avatarUrl ? (
+                        <Image
+                            source={{ uri: avatarUrl }}
+                            style={{ width: 96, height: 96, borderRadius: 48, borderWidth: 4, borderColor: '#ffffff', backgroundColor: '#eff6ff' }}
+                            contentFit="cover"
+                        />
+                    ) : (
+                        <View className="size-24 items-center justify-center rounded-full border-4 border-white bg-[#eff6ff]">
+                            <UserRound size={36} color="#2563eb" />
                         </View>
-                    </View>
+                    )}
+                    {dropCount != null && (
+                        <Text className="pb-2 font-syne text-[12px] text-[#6b7280]">
+                            {dropCount} {dropCount === 1 ? 'drop' : 'drops'}
+                        </Text>
+                    )}
                 </View>
 
+                <View className="gap-1">
+                    <View className="flex-row items-center gap-2">
+                        <Text numberOfLines={2} className="shrink font-orbitron text-[28px] leading-[34px] text-[#111827]">{name}</Text>
+                        <Verified size={22} color="white" fill="#2563eb" />
+                    </View>
+                    {!!handle && <Text numberOfLines={1} className="font-syne-semibold text-[13px] text-[#2563eb]">@{handle}</Text>}
+                </View>
+
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={on ? `Unfollow ${name}` : `Follow ${name}`}
+                    onPress={onFollowPress}
+                    disabled={followArtist.isPending || !isUuid(artistId)}
+                    className="h-[46px] items-center justify-center rounded-lg bg-[#2563eb]"
+                >
+                    <Text className="font-syne-bold text-[14px] text-white">{on ? 'Following ✓' : '+ Follow'}</Text>
+                </TouchableOpacity>
             </View>
         </View>
     );
