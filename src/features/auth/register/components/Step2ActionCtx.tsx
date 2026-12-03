@@ -117,6 +117,9 @@ export default function Step2ActionCtx({ onEmail }: { onEmail: () => void }) {
                     onPress={() => router.push('/(auth)/register/details')}
                 />
 
+                {/* The sign-in ways are labelled just "Continue" — the icon says
+                    which. Screen readers (and UI tests) get the full name from
+                    accessibilityLabel. */}
                 <PillButton
                     tone="blue"
                     label="Continue"
@@ -128,7 +131,8 @@ export default function Step2ActionCtx({ onEmail }: { onEmail: () => void }) {
 
                 <PillButton
                     tone="outline"
-                    label="Continue with Google"
+                    label="Continue"
+                    accessibilityLabel="Continue with Google"
                     icon={<GoogleSvg />}
                     loading={pendingStrategy === 'oauth_google'}
                     onPress={() => handleSSO('oauth_google')}
@@ -137,7 +141,8 @@ export default function Step2ActionCtx({ onEmail }: { onEmail: () => void }) {
                 {/* Email sign-in: straight to the email form in a popup. */}
                 <PillButton
                     tone="outline"
-                    label="Continue with Email"
+                    label="Continue"
+                    accessibilityLabel="Continue with Email"
                     icon={<Mail size={19} color="#111827" />}
                     onPress={onEmail}
                 />
