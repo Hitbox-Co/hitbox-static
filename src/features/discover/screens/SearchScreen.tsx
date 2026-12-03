@@ -1,6 +1,7 @@
 import { router, useIsFocused } from "expo-router";
+import { CartBagButton } from "@/features/checkout/components/CartBagButton";
 import { StatusBar } from "expo-status-bar";
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Search, SearchX, ShoppingBag, SlidersHorizontal, User, X, Lock } from "lucide-react-native";
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Search, SearchX, SlidersHorizontal, User, X, Lock } from "lucide-react-native";
 import React, { useState } from "react";
 import {
     ActivityIndicator,
@@ -655,14 +656,7 @@ function Header({ onBack }: { onBack: () => void }) {
                 />
                 <Text className="font-orbitron text-[15px] text-black">HitBox</Text>
             </View>
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Open cart"
-                onPress={() => router.push("/cart" as never)}
-                className="size-9 items-center justify-center"
-            >
-                <ShoppingBag size={21} color="#111827" />
-            </TouchableOpacity>
+            <CartBagButton />
         </View>
     );
 }

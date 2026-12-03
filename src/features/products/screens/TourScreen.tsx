@@ -41,6 +41,7 @@ import { ApiRequestError } from "@/lib/api";
 import SignInPopup from "@/components/auth/SignInPopup";
 import { cartErrorMessage } from "@/features/checkout/api/cartErrors";
 import { useAddToCart } from "@/features/checkout/api/cartMutations";
+import { CartBagButton } from "@/features/checkout/components/CartBagButton";
 import { checkoutActions } from "@/features/checkout/store/checkoutStore";
 import { ProductRarity } from "../types/product";
 import RewardTeaserCard from "@/features/rewards/components/RewardTeaserCard";
@@ -192,14 +193,7 @@ export default function TourScreen({ tourId }: TourScreenProps) {
           />
           <Text className="font-orbitron text-[15px] text-black">HitBox</Text>
         </View>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Open cart"
-          onPress={() => router.push("/cart" as never)}
-          className="size-9 items-center justify-center"
-        >
-          <ShoppingBag size={21} color="#111827" />
-        </TouchableOpacity>
+        <CartBagButton />
       </View>
 
       {isLoading && (

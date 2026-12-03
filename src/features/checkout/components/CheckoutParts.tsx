@@ -9,6 +9,7 @@ import { RARITY_STYLES } from '@/features/products/utils/rarity'
 import { ProductRarity } from '@/features/products/types/product'
 import { CheckoutItem } from '../types/checkout'
 import { formatItemPrice } from '../utils/money'
+import { CartBagButton } from './CartBagButton'
 
 /* ------------------------------------------------------------------ */
 /* Page frame                                                          */
@@ -57,18 +58,7 @@ export function CheckoutShell({
                     />
                     <Text className="font-orbitron text-[15px] text-black">HitBox</Text>
                 </View>
-                {showBag ? (
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel="Open cart"
-                        onPress={() => router.push('/cart' as never)}
-                        className="size-9 items-center justify-center"
-                    >
-                        <ShoppingBag size={21} color="#111827" />
-                    </TouchableOpacity>
-                ) : (
-                    <View className="size-9" />
-                )}
+                {showBag ? <CartBagButton /> : <View className="size-9" />}
             </View>
 
             <ScrollView
