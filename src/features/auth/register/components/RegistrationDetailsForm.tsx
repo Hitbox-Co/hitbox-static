@@ -3,13 +3,13 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import * as ImagePicker from 'expo-image-picker'
 import { router } from 'expo-router'
 import { Camera, Eye, EyeOff, User } from 'lucide-react-native'
-import { AnimatePresence, View as MotiView } from 'moti'
+import { View as MotiView } from 'moti'
 import React, { useState } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { Control, Controller, useForm } from 'react-hook-form'
 import { ActivityIndicator, Image, Text, TextInput, TouchableOpacity, View } from 'react-native'
 
-// Adjust path according to your react-native-reusables setup
 import { Checkbox } from '@/components/ui/checkbox'
+import { GroupedCard, PageIntro } from '@/features/checkout/components/CheckoutParts'
 import { useValidateRegistration } from '../../api/validateRegistration'
 import { getClerkErrorMessage } from '../../utils/clerk'
 import { UserDetailsFormData, userDetailsSchema } from '../validation/registrationFormDetails'
@@ -199,383 +199,383 @@ export default function RegistrationDetailsForm() {
 
     if (step === 'verify') {
         return (
-            <View className="mt-8">
-                <Text className="text-white text-xl font-bold mb-1">Verify your email</Text>
-                <Text className="text-gray-400 text-sm mb-6">
-                    We sent a 6-digit code to {getValues('email')}.
-                </Text>
+            <>
+                <PageIntro title="Verify your email" subtitle={`We sent a 6-digit code to ${getValues('email')}.`} />
 
-                <TextInput
-                    className="bg-white/10 text-white p-4 rounded-xl border border-white/20 text-center text-lg font-bold tracking-widest"
-                    placeholder="000000"
-                    placeholderTextColor="#9ca3af"
-                    keyboardType="number-pad"
-                    autoComplete="one-time-code"
-                    textContentType="oneTimeCode"
-                    maxLength={6}
-                    value={otpCode}
-                    onChangeText={setOtpCode}
-                />
+                <Field label="Code">
+                    <TextInput
+                        accessibilityLabel="6-digit code"
+                        className={`${inputClass(false)} text-center text-[20px] tracking-[8px]`}
+                        placeholder="000000"
+                        placeholderTextColor="#9ca3af"
+                        keyboardType="number-pad"
+                        autoComplete="one-time-code"
+                        textContentType="oneTimeCode"
+                        maxLength={6}
+                        value={otpCode}
+                        onChangeText={setOtpCode}
+                    />
+                </Field>
 
-                {apiError && (
-                    <Text className="text-red-400 text-sm mt-3 text-center">{apiError}</Text>
-                )}
+                {apiError && <Text className="text-center font-syne text-[12px] text-[#dc2626]">{apiError}</Text>}
 
-                <TouchableOpacity
-                    onPress={onVerify}
-                    disabled={isVerifying}
-                    className="p-4 rounded-xl items-center justify-center mt-6 bg-primary"
-                >
-                    {isVerifying
-                        ? <ActivityIndicator size="small" color="#FFFFFF" />
-                        : <Text className="text-white font-semibold text-lg">Verify & Create Account</Text>}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                    className="mt-4 items-center"
-                    onPress={async () => {
-                        setApiError(null)
-                        try {
-                            await signUp?.prepareEmailAddressVerification({ strategy: 'email_code' })
-                        } catch (err) {
-                            setApiError(getClerkErrorMessage(err))
-                        }
-                    }}
-                >
-                    <Text className="text-purple-400 text-sm font-medium">Resend code</Text>
-                </TouchableOpacity>
-            </View>
+                <View className="gap-4">
+                    <PrimaryButton label="Verify & Create Account" busy={isVerifying} onPress={onVerify} />
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        className="items-center"
+                        hitSlop={8}
+                        onPress={async () => {
+                            setApiError(null)
+                            try {
+                                await signUp?.prepareEmailAddressVerification({ strategy: 'email_code' })
+                            } catch (err) {
+                                setApiError(getClerkErrorMessage(err))
+                            }
+                        }}
+                    >
+                        <Text className="font-syne-bold text-[13px] text-[#2563eb]">Resend code</Text>
+                    </TouchableOpacity>
+                </View>
+            </>
         )
     }
 
+    const blocked = isSubmitting || unopenedDocuments.length > 0
+
     return (
-        <View>
-            {/* --- Animated Profile Picture Section --- */}
-            <View className="items-center mb-8">
+        <>
+            <PageIntro
+                title="Create your account"
+                subtitle="A few details and you're in. Your username is how collectors find you."
+            />
+
+            {/* --- Profile photo (optional) --- */}
+            <View className="items-center">
                 <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={profileImage ? 'Change profile photo' : 'Add a profile photo'}
                     onPress={pickImage}
                     activeOpacity={0.9}
-                    className="relative"
                 >
-                    <MotiView
-                        from={{ opacity: 0.3, scale: 0.9 }}
-                        animate={{ opacity: profileImage ? 0.1 : 0.4, scale: 1.05 }}
-                        transition={{
-                            type: 'timing',
-                            duration: 2000,
-                            loop: true,
-                            repeatReverse: true
-                        }}
-                        className="absolute inset-0 bg-purple-500 rounded-full"
-                    />
-
-                    <MotiView
-                        animate={{
-                            scale: profileImage ? 1 : 0.95,
-                            borderColor: profileImage ? '#6d28d9' : 'rgba(255,255,255,0.2)'
-                        }}
-                        transition={{ type: 'spring', damping: 15 }}
-                        className="w-32 h-32 rounded-full border-4 overflow-hidden bg-white/10 items-center justify-center justify-items-center"
-                    >
-                        <AnimatePresence exitBeforeEnter>
-                            {profileImage ? (
-                                <Image
-                                    source={{ uri: profileImage }}
-                                    className="w-full h-full"
-                                    resizeMode="cover"
-                                />
-                            ) : (
-                                <MotiView
-                                    key="placeholder"
-                                    from={{ opacity: 0 }}
-                                    animate={{ opacity: 1 }}
-                                    exit={{ opacity: 0 }}
-                                    className="items-center justify-center"
-                                >
-                                    <User size={48} color="rgba(255, 255, 255, 0.6)" />
-                                </MotiView>
-                            )}
-                        </AnimatePresence>
-                    </MotiView>
-
-                    <MotiView
-                        from={{ scale: 0 }}
-                        animate={{ scale: 1 }}
-                        transition={{ type: 'spring', delay: 300 }}
-                        className="absolute bottom-0 right-0 bg-primary p-2.5 rounded-full border-2 border-background shadow-lg"
-                    >
-                        <Camera size={18} color="#fff" />
-                    </MotiView>
+                    <View className="h-28 w-28 items-center justify-center overflow-hidden rounded-full border-[3px] border-[#2563eb] bg-[#eff6ff]">
+                        {profileImage ? (
+                            <Image source={{ uri: profileImage }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                        ) : (
+                            <User size={44} color="#93c5fd" />
+                        )}
+                    </View>
+                    <View className="absolute bottom-0 right-0 rounded-full border-2 border-white bg-[#2563eb] p-2">
+                        <Camera size={16} color="#fff" />
+                    </View>
                 </TouchableOpacity>
-                <Text className="text-gray-400 text-xs mt-3">Click to upload profile image</Text>
+                <Text className="mt-3 font-syne text-[11px] text-[#6b7280]">
+                    {profileImage ? 'Tap to change your photo' : 'Tap to add a photo · optional'}
+                </Text>
             </View>
 
-            {/* First Name Field */}
-            <View className="mb-4">
-                <Text className="text-gray-300 mb-1 font-medium">First Name</Text>
-                <Controller
-                    control={control}
-                    name="firstName"
-                    render={({ field: { onChange, onBlur, value } }) => (
-                        <TextInput
-                            className={`bg-white/10 text-white p-4 rounded-xl border ${errors.firstName ? 'border-red-500' : 'border-white/20'}`}
-                            placeholder="John"
-                            placeholderTextColor="#9ca3af"
-                            autoComplete="given-name"
-                            textContentType="givenName"
-                            onBlur={onBlur}
-                            onChangeText={onChange}
-                            value={value}
-                        />
-                    )}
-                />
-                {errors.firstName && <Text className="text-red-400 text-sm mt-1">{errors.firstName.message}</Text>}
-            </View>
+            {/* --- Who you are --- */}
+            <GroupedCard>
+                <View className="flex-row gap-3">
+                    <View className="flex-1">
+                        <Field label="First Name" error={errors.firstName?.message}>
+                            <Controller
+                                control={control}
+                                name="firstName"
+                                render={({ field: { onChange, onBlur, value } }) => (
+                                    <TextInput
+                                        className={inputClass(!!errors.firstName)}
+                                        placeholder="John"
+                                        placeholderTextColor="#9ca3af"
+                                        autoComplete="given-name"
+                                        textContentType="givenName"
+                                        onBlur={onBlur}
+                                        onChangeText={onChange}
+                                        value={value}
+                                    />
+                                )}
+                            />
+                        </Field>
+                    </View>
+                    <View className="flex-1">
+                        <Field label="Last Name" error={errors.lastName?.message}>
+                            <Controller
+                                control={control}
+                                name="lastName"
+                                render={({ field: { onChange, onBlur, value } }) => (
+                                    <TextInput
+                                        className={inputClass(!!errors.lastName)}
+                                        placeholder="Doe"
+                                        placeholderTextColor="#9ca3af"
+                                        autoComplete="family-name"
+                                        textContentType="familyName"
+                                        onBlur={onBlur}
+                                        onChangeText={onChange}
+                                        value={value}
+                                    />
+                                )}
+                            />
+                        </Field>
+                    </View>
+                </View>
 
-            {/* Last Name Field */}
-            <View className="mb-4">
-                <Text className="text-gray-300 mb-1 font-medium">Last Name</Text>
-                <Controller
-                    control={control}
-                    name="lastName"
-                    render={({ field: { onChange, onBlur, value } }) => (
-                        <TextInput
-                            className={`bg-white/10 text-white p-4 rounded-xl border ${errors.lastName ? 'border-red-500' : 'border-white/20'}`}
-                            placeholder="Doe"
-                            placeholderTextColor="#9ca3af"
-                            autoComplete="family-name"
-                            textContentType="familyName"
-                            onBlur={onBlur}
-                            onChangeText={onChange}
-                            value={value}
-                        />
-                    )}
-                />
-                {errors.lastName && <Text className="text-red-400 text-sm mt-1">{errors.lastName.message}</Text>}
-            </View>
-
-            {/* Username Field */}
-            <View className="mb-4">
-                <Text className="text-gray-300 mb-1 font-medium">Username</Text>
-                <Controller
-                    control={control}
-                    name="username"
-                    render={({ field: { onChange, onBlur, value } }) => (
-                        <TextInput
-                            className={`bg-white/10 text-white p-4 rounded-xl border ${errors.username ? 'border-red-500' : 'border-white/20'}`}
-                            placeholder="johndoe123"
-                            placeholderTextColor="#9ca3af"
-                            autoCapitalize="none"
-                            autoComplete="username-new"
-                            textContentType="username"
-                            onBlur={onBlur}
-                            onChangeText={onChange}
-                            value={value}
-                        />
-                    )}
-                />
-                {errors.username && <Text className="text-red-400 text-sm mt-1">{errors.username.message}</Text>}
-            </View>
-
-            {/* Email Field */}
-            <View className="mb-4">
-                <Text className="text-gray-300 mb-1 font-medium">Email</Text>
-                <Controller
-                    control={control}
-                    name="email"
-                    render={({ field: { onChange, onBlur, value } }) => (
-                        <TextInput
-                            className={`bg-white/10 text-white p-4 rounded-xl border ${errors.email ? 'border-red-500' : 'border-white/20'}`}
-                            placeholder="john@example.com"
-                            placeholderTextColor="#9ca3af"
-                            keyboardType="email-address"
-                            autoCapitalize="none"
-                            autoComplete="email"
-                            textContentType="emailAddress"
-                            onBlur={onBlur}
-                            onChangeText={onChange}
-                            value={value}
-                        />
-                    )}
-                />
-                {errors.email && <Text className="text-red-400 text-sm mt-1">{errors.email.message}</Text>}
-            </View>
-
-            {/* Password Field */}
-            <View className="mb-4">
-                <Text className="text-gray-300 mb-1 font-medium">Password</Text>
-                <Controller
-                    control={control}
-                    name="password"
-                    render={({ field: { onChange, onBlur, value } }) => (
-                        <View className={`relative flex-row items-center bg-white/10 rounded-xl border ${errors.password ? 'border-red-500' : 'border-white/20'}`}>
+                <Field label="Username" error={errors.username?.message}>
+                    <Controller
+                        control={control}
+                        name="username"
+                        render={({ field: { onChange, onBlur, value } }) => (
                             <TextInput
-                                className="flex-1 text-white p-4 pr-12"
-                                placeholder="At least 8 characters"
+                                className={inputClass(!!errors.username)}
+                                placeholder="johndoe123"
                                 placeholderTextColor="#9ca3af"
-                                secureTextEntry={!showPassword}
                                 autoCapitalize="none"
-                                autoComplete="new-password"
-                                textContentType="newPassword"
+                                autoCorrect={false}
+                                autoComplete="username-new"
+                                textContentType="username"
                                 onBlur={onBlur}
                                 onChangeText={onChange}
                                 value={value}
                             />
-                            <TouchableOpacity
-                                className="absolute right-4"
-                                onPress={() => setShowPassword(!showPassword)}
-                            >
-                                {showPassword
-                                    ? <EyeOff size={20} color="#9ca3af" />
-                                    : <Eye size={20} color="#9ca3af" />}
-                            </TouchableOpacity>
+                        )}
+                    />
+                </Field>
+            </GroupedCard>
+
+            {/* --- How you sign in --- */}
+            <GroupedCard>
+                <Field label="Email" error={errors.email?.message}>
+                    <Controller
+                        control={control}
+                        name="email"
+                        render={({ field: { onChange, onBlur, value } }) => (
+                            <TextInput
+                                className={inputClass(!!errors.email)}
+                                placeholder="john@example.com"
+                                placeholderTextColor="#9ca3af"
+                                keyboardType="email-address"
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                                autoComplete="email"
+                                textContentType="emailAddress"
+                                onBlur={onBlur}
+                                onChangeText={onChange}
+                                value={value}
+                            />
+                        )}
+                    />
+                </Field>
+
+                <Field label="Password" error={errors.password?.message}>
+                    <Controller
+                        control={control}
+                        name="password"
+                        render={({ field: { onChange, onBlur, value } }) => (
+                            <View className="justify-center">
+                                <TextInput
+                                    className={`${inputClass(!!errors.password)} pr-12`}
+                                    placeholder="At least 8 characters"
+                                    placeholderTextColor="#9ca3af"
+                                    secureTextEntry={!showPassword}
+                                    autoCapitalize="none"
+                                    autoCorrect={false}
+                                    autoComplete="new-password"
+                                    textContentType="newPassword"
+                                    onBlur={onBlur}
+                                    onChangeText={onChange}
+                                    value={value}
+                                />
+                                <TouchableOpacity
+                                    accessibilityRole="button"
+                                    accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                                    hitSlop={12}
+                                    className="absolute right-[14px]"
+                                    onPress={() => setShowPassword(!showPassword)}
+                                >
+                                    {showPassword ? <EyeOff size={18} color="#6b7280" /> : <Eye size={18} color="#6b7280" />}
+                                </TouchableOpacity>
+                            </View>
+                        )}
+                    />
+                </Field>
+
+                <Field label="Phone Number" error={errors.countryCode?.message ?? errors.phoneNumber?.message}>
+                    <View className="flex-row gap-2">
+                        <View className="w-[76px]">
+                            <Controller
+                                control={control}
+                                name="countryCode"
+                                render={({ field: { onChange, onBlur, value } }) => (
+                                    <TextInput
+                                        accessibilityLabel="Country code"
+                                        className={`${inputClass(!!errors.countryCode)} text-center`}
+                                        placeholder="+1"
+                                        placeholderTextColor="#9ca3af"
+                                        keyboardType="phone-pad"
+                                        onBlur={onBlur}
+                                        onChangeText={onChange}
+                                        value={value}
+                                    />
+                                )}
+                            />
                         </View>
-                    )}
-                />
-                {errors.password && <Text className="text-red-400 text-sm mt-1">{errors.password.message}</Text>}
-            </View>
-
-            {/* Phone Number Field */}
-            <View className="mb-6">
-                <Text className="text-gray-300 mb-1 font-medium">Phone Number</Text>
-                <View className="flex-row gap-2">
-                    <View className="w-24">
-                        <Controller
-                            control={control}
-                            name="countryCode"
-                            render={({ field: { onChange, onBlur, value } }) => (
-                                <TextInput
-                                    className={`bg-white/10 text-white p-4 rounded-xl border text-center ${errors.countryCode ? 'border-red-500' : 'border-white/20'}`}
-                                    placeholder="+1"
-                                    placeholderTextColor="#9ca3af"
-                                    keyboardType="phone-pad"
-                                    onBlur={onBlur}
-                                    onChangeText={onChange}
-                                    value={value}
-                                />
-                            )}
-                        />
+                        <View className="flex-1">
+                            <Controller
+                                control={control}
+                                name="phoneNumber"
+                                render={({ field: { onChange, onBlur, value } }) => (
+                                    <TextInput
+                                        accessibilityLabel="Phone number"
+                                        className={inputClass(!!errors.phoneNumber)}
+                                        placeholder="1234567890"
+                                        placeholderTextColor="#9ca3af"
+                                        keyboardType="phone-pad"
+                                        autoComplete="tel"
+                                        textContentType="telephoneNumber"
+                                        onBlur={onBlur}
+                                        onChangeText={onChange}
+                                        value={value}
+                                    />
+                                )}
+                            />
+                        </View>
                     </View>
+                </Field>
+            </GroupedCard>
 
-                    <View className="flex-1">
-                        <Controller
-                            control={control}
-                            name="phoneNumber"
-                            render={({ field: { onChange, onBlur, value } }) => (
-                                <TextInput
-                                    className={`bg-white/10 text-white p-4 rounded-xl border ${errors.phoneNumber ? 'border-red-500' : 'border-white/20'}`}
-                                    placeholder="1234567890"
-                                    placeholderTextColor="#9ca3af"
-                                    keyboardType="phone-pad"
-                                    autoComplete="tel"
-                                    textContentType="telephoneNumber"
-                                    onBlur={onBlur}
-                                    onChangeText={onChange}
-                                    value={value}
-                                />
-                            )}
-                        />
-                    </View>
-                </View>
-                {errors.countryCode && <Text className="text-red-400 text-sm mt-1">{errors.countryCode.message}</Text>}
-                {errors.phoneNumber && <Text className="text-red-400 text-sm mt-1">{errors.phoneNumber.message}</Text>}
-            </View>
-
-            {/* --- Terms of Use Checkbox --- */}
-            <MotiView
-                animate={{ scale: errors.acceptTermsAndConditions ? [1, 1.02, 1] : 1 }}
-                transition={{ type: 'timing', duration: 250 }}
-                className="flex-row items-start gap-3 mb-6 px-1"
-            >
-                <Controller
+            {/* --- Legal --- */}
+            <View className="gap-4 px-1">
+                <LegalCheck
                     control={control}
                     name="acceptTermsAndConditions"
-                    render={({ field: { value, onChange } }) => (
-                        <Checkbox
-                            checked={value}
-                            onCheckedChange={onChange}
-                            aria-labelledby="terms-label"
-                            className=' border-white'
-                        />
-                    )}
+                    error={errors.acceptTermsAndConditions?.message}
+                    lead="I agree to the"
+                    link="Terms of Use"
+                    onOpen={openTerms}
                 />
-                <View className="flex-1">
-                    <Text id="terms-label" className="text-gray-300 text-sm leading-5">
-                        I agree to the{' '}
-                        {/* Read-only detour: the checkbox above stays the acceptance control. */}
-                        <Text
-                            accessibilityRole="link"
-                            onPress={openTerms}
-                            className="text-purple-400 font-medium underline"
-                        >
-                            Terms of Use
-                        </Text>
-                    </Text>
-                    {errors.acceptTermsAndConditions && (
-                        <Text className="text-red-400 text-xs mt-1">{errors.acceptTermsAndConditions.message}</Text>
-                    )}
-                </View>
-            </MotiView>
-
-            {/* --- Privacy Policy Checkbox --- */}
-            <MotiView
-                animate={{ scale: errors.acceptPrivacyPolicy ? [1, 1.02, 1] : 1 }}
-                transition={{ type: 'timing', duration: 250 }}
-                className="flex-row items-start gap-3 mb-4 px-1"
-            >
-                <Controller
+                <LegalCheck
                     control={control}
                     name="acceptPrivacyPolicy"
-                    render={({ field: { value, onChange } }) => (
-                        <Checkbox
-                            checked={value}
-                            onCheckedChange={onChange}
-                            aria-labelledby="privacy-label"
-                            className=' border-white border'
-                        />
-                    )}
+                    error={errors.acceptPrivacyPolicy?.message}
+                    lead="I accept the"
+                    link="Privacy Policy"
+                    onOpen={openPrivacy}
                 />
-                <View className="flex-1">
-                    <Text id="privacy-label" className="text-gray-300 text-sm leading-5">
-                        I accept the{' '}
-                        {/* Read-only detour: the checkbox above stays the acceptance control. */}
-                        <Text
-                            accessibilityRole="link"
-                            onPress={openPrivacy}
-                            className="text-purple-400 font-medium underline"
-                        >
-                            Privacy Policy
-                        </Text>
+            </View>
+
+            <View className="gap-3">
+                {apiError && <Text className="text-center font-syne text-[12px] text-[#dc2626]">{apiError}</Text>}
+
+                {/* Says which document is still unopened — a disabled button with no
+                    explanation reads as a broken form. */}
+                {unopenedDocuments.length > 0 && (
+                    <Text className="text-center font-syne text-[11px] text-[#b45309]">
+                        Open the {unopenedDocuments.join(' and ')} above to continue.
                     </Text>
-                    {errors.acceptPrivacyPolicy && (
-                        <Text className="text-red-400 text-xs mt-1">{errors.acceptPrivacyPolicy.message}</Text>
-                    )}
-                </View>
-            </MotiView>
+                )}
 
+                <PrimaryButton
+                    label={isSubmitting ? 'Creating account...' : 'Submit'}
+                    busy={false}
+                    disabled={blocked}
+                    onPress={handleSubmit(onSubmit)}
+                />
+            </View>
+        </>
+    )
+}
 
-            {apiError && (
-                <Text className="text-red-400 text-sm mb-3 text-center">{apiError}</Text>
-            )}
+/* ------------------------------------------------------------------ */
+/* Pieces — the same field look as Edit profile                         */
+/* ------------------------------------------------------------------ */
 
-            {/* Says which document is still unopened — a disabled button with no
-                explanation reads as a broken form. */}
-            {unopenedDocuments.length > 0 && (
-                <Text className="text-amber-400 text-xs mb-3 text-center">
-                    Open the {unopenedDocuments.join(' and ')} above to continue.
-                </Text>
-            )}
+function inputClass(hasError: boolean) {
+    return `rounded-[10px] border bg-white px-[14px] py-[13px] font-syne text-[14px] text-[#111827] ${hasError ? 'border-[#ef4444]' : 'border-[#dbeafe]'}`
+}
 
-            {/* Submit Button */}
-            <TouchableOpacity
-                onPress={handleSubmit(onSubmit)}
-                disabled={isSubmitting || unopenedDocuments.length > 0}
-                className={`p-4 rounded-xl items-center justify-center mt-2 ${isSubmitting ? 'bg-primary' : 'bg-primary-80'} ${unopenedDocuments.length > 0 ? 'opacity-40' : ''}`}
-            >
-                <Text className="text-white font-semibold text-lg">
-                    {isSubmitting ? 'Creating account...' : 'Submit'}
-                </Text>
-            </TouchableOpacity>
+function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
+    return (
+        <View className="gap-[6px]">
+            <Text className="font-syne-bold text-[11px] uppercase tracking-[0.5px] text-[#6b7280]">{label}</Text>
+            {children}
+            {error && <Text className="font-syne text-[12px] text-[#dc2626]">{error}</Text>}
         </View>
+    )
+}
+
+function PrimaryButton({
+    label,
+    busy,
+    disabled,
+    onPress,
+}: {
+    label: string
+    busy: boolean
+    disabled?: boolean
+    onPress: () => void
+}) {
+    const off = busy || !!disabled
+    return (
+        <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ disabled: off, busy }}
+            onPress={onPress}
+            disabled={off}
+            activeOpacity={0.85}
+            className="h-[52px] items-center justify-center rounded-[30px] bg-black"
+            style={{ opacity: disabled ? 0.4 : 1 }}
+        >
+            {busy ? <ActivityIndicator color="#fff" /> : <Text className="font-syne-bold text-[14px] text-white">{label}</Text>}
+        </TouchableOpacity>
+    )
+}
+
+/** One legal box: the checkbox is the acceptance; the link only opens the document. */
+function LegalCheck({
+    control,
+    name,
+    error,
+    lead,
+    link,
+    onOpen,
+}: {
+    control: Control<UserDetailsFormData>
+    name: 'acceptTermsAndConditions' | 'acceptPrivacyPolicy'
+    error?: string
+    lead: string
+    link: string
+    onOpen: () => void
+}) {
+    return (
+        <MotiView
+            animate={{ scale: error ? [1, 1.02, 1] : 1 }}
+            transition={{ type: 'timing', duration: 250 }}
+            className="flex-row items-start gap-3"
+        >
+            <Controller
+                control={control}
+                name={name}
+                render={({ field: { value, onChange } }) => (
+                    <Checkbox
+                        checked={value}
+                        onCheckedChange={onChange}
+                        accessibilityLabel={`${lead} ${link}`}
+                        className="mt-0.5 size-[18px] border-[#93c5fd] bg-white"
+                        checkedClassName="border-[#2563eb]"
+                        indicatorClassName="bg-[#2563eb]"
+                        iconClassName="text-white"
+                    />
+                )}
+            />
+            <View className="flex-1">
+                <Text className="font-syne text-[13px] leading-5 text-[#374151]">
+                    {lead}{' '}
+                    {/* Read-only detour: the checkbox stays the acceptance control. */}
+                    <Text accessibilityRole="link" onPress={onOpen} className="font-syne-bold text-[#2563eb] underline">
+                        {link}
+                    </Text>
+                </Text>
+                {error && <Text className="mt-1 font-syne text-[12px] text-[#dc2626]">{error}</Text>}
+            </View>
+        </MotiView>
     )
 }
