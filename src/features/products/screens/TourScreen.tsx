@@ -45,6 +45,7 @@ import { CartBagButton } from "@/features/checkout/components/CartBagButton";
 import { checkoutActions } from "@/features/checkout/store/checkoutStore";
 import { ProductRarity } from "../types/product";
 import RewardTeaserCard from "@/features/rewards/components/RewardTeaserCard";
+import CollectedDropButton from "@/features/rewards/components/CollectedDropButton";
 import VariantPicker from "../components/VariantPicker";
 import { RARITY_STYLES } from "../utils/rarity";
 
@@ -455,6 +456,7 @@ export default function TourScreen({ tourId }: TourScreenProps) {
               </View>
 
               <RewardTeaserCard collectionId={product.collectionId ?? product.collection?.id} />
+              <CollectedDropButton productId={product.id} collectionId={product.collectionId ?? product.collection?.id} />
 
               <View className="gap-2">
                 <SectionHeading title="The details" />

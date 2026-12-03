@@ -43,6 +43,9 @@ API). **This repo contains no server code and no database.**
 | Animation | `moti` + `react-native-reanimated` v4 | |
 | Icons | `lucide-react-native` | |
 | NFC | `react-native-nfc-manager` `^3.17.2` | **native module — cannot run in Expo Go** |
+| Video | `expo-video` `~56.1.4` | reward video player (`features/rewards`) — **native module, rebuild the dev client after installing** |
+| Audio | `expo-audio` `~56.0.13` | reward music player — native module; plays in silent mode, no background playback |
+| Downloads | `expo-file-system` `~56.0.11` + `expo-media-library` `~56.0.11` | "Download poster" → photos (`useSavePoster`); write-only photo permission. `saveToLibraryAsync` throws in SDK 56 — use `Asset.create` |
 | Location | `expo-location` | used **once**, for display currency (§6) |
 | UI primitives | `@rn-primitives/*` → `src/components/ui/*` (32 files) | shadcn-style, RN port |
 | Tests | Jest + `jest-expo` + `@testing-library/react-native` | 19 suites (§13) |

@@ -65,7 +65,15 @@
         }
       ],
       "expo-secure-store",
-      ["@stripe/stripe-react-native", {}]
+      ["@stripe/stripe-react-native", {}],
+      ["expo-audio", { "recordAudioAndroid": false, "enableBackgroundPlayback": false }],
+      [
+        "expo-media-library",
+        {
+          "savePhotosPermission": "HitBox saves reward posters you download to your photos.",
+          "granularPermissions": ["photo"]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

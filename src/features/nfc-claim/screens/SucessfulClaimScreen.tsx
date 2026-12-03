@@ -8,6 +8,8 @@ import { Image, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } 
 import ConfettiCannon from 'react-native-confetti-cannon';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useCelebrateNewUnlock } from '@/features/rewards/hooks/useCelebrateNewUnlock';
+
 import { rarityLabelOf } from '../components/TapCards';
 import { NfcWaves } from '../components/NfcGraphics';
 import { ClaimResult } from '../types/claim';
@@ -35,6 +37,8 @@ const FLECKS: [number, number, number, number, number, string][] = [
 export default function SucessfulClaimScreen({ result }: { result?: ClaimResult }) {
     const isFocused = useIsFocused();
     const { width } = useWindowDimensions();
+    // If this claim completed a set, its reward's first-unlock moment follows.
+    useCelebrateNewUnlock();
 
     const product = result?.product;
     const rarity = rarityLabelOf(product?.rarity);
