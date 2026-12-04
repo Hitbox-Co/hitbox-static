@@ -53,7 +53,7 @@ export interface BuyerOrderListItem {
     product: OrderProduct
     /** Null for a drop without variants. */
     variantLabel: string | null
-    /** Always 1 today. */
+    /** Units on the first line; the whole order may hold more (detail `lines`). */
     quantity: number
     amount: string
     currency: string
@@ -116,6 +116,10 @@ export interface BuyerOrderRefund {
     processedAt: string | null
     /** True: Stripe reported the refund failed; support will contact the buyer. */
     failed: boolean
+    /** The order line it is for (multi-item orders); absent on older servers. */
+    orderLineId?: string | null
+    /** Units it takes back, or null. */
+    quantity?: number | null
 }
 
 export type DeliveredVia = 'ADMIN' | 'NFC_CLAIM' | null
@@ -156,6 +160,49 @@ export interface BuyerOrderActions {
     canTrack: boolean
     /** An invoice exists → `invoice.id`. */
     canDownloadInvoice: boolean
+}
+
+/**
+ * One line of an order (orders-api.md): a drop and variant, `quantity` units.
+ * Money was frozen at checkout. Prices include tax; shipping is on top.
+ */
+export interface BuyerOrderLine {
+    /** Send as `orderLineId` to POST /refunds. */
+    id: string
+    position: number
+    product: OrderProduct
+    variantLabel: string | null
+    quantity: number
+    /** One unit, tax included. */
+    unitPrice: string
+    /** unitPrice × quantity, tax included. */
+    subtotal: string
+    /** Percent, e.g. "12.000". */
+    taxRate: string
+    /** The tax inside `subtotal`. */
+    taxAmount: string
+    /** On top of `subtotal`, untaxed. */
+    shippingAmount: string
+    discountAmount: string
+    /** subtotal + shipping − discount. */
+    lineTotal: string
+    refundedAmount: string
+    shippingProvider: string | null
+    /** What a new refund on THIS line may ask for. */
+    refundable: string
+    canRequestRefund: boolean
+    refundBlockedReason: RefundBlockedReason | null
+}
+
+export interface BuyerOrderTotals {
+    subtotal: string
+    taxAmount: string
+    shippingAmount: string
+    discountAmount: string
+    /** What the card was charged: the sum of the lineTotals. */
+    totalAmount: string
+    refundedAmount: string
+    currency: string
 }
 
 /** The order screen. */
@@ -200,6 +247,14 @@ export interface BuyerOrderDetail extends Omit<BuyerOrderListItem, 'tracking' | 
         currency: string
     } | null
     actions: BuyerOrderActions
+    /**
+     * Every line of the order. Empty (or absent, on older servers) for an order
+     * with no line rows: then the top-level product / quantity / amount are the
+     * only line. Those top-level fields always describe the FIRST line.
+     */
+    lines?: BuyerOrderLine[]
+    /** Absent on older servers. */
+    totals?: BuyerOrderTotals
 }
 
 /** GET /api/v1/orders/:orderId/tracking — the tracking part on its own, for a light refresh. */

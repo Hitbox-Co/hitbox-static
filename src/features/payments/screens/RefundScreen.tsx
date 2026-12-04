@@ -1,12 +1,13 @@
 import * as ImagePicker from 'expo-image-picker'
 import { router } from 'expo-router'
-import { Camera, X } from 'lucide-react-native'
+import { Camera, Minus, Plus, X } from 'lucide-react-native'
 import React, { useState } from 'react'
 import { ActivityIndicator, Alert, Image, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native'
 
 import { CheckoutShell, GroupedCard, PageIntro, PrimaryAction, SectionHeading } from '@/features/checkout/components/CheckoutParts'
 import { formatMoney } from '@/features/checkout/utils/money'
 import { useOrder } from '@/features/orders/api/getOrders'
+import { hasSeveralLines, OrderLineView, orderLinesOf, refundAmountFor } from '@/features/orders/utils/lines'
 import { paymentErrorMessage } from '../api/errors'
 import { uploadReturnPhoto, useRequestRefund, useReturnEvidenceUploadUrl } from '../api/refunds'
 import { EvidenceMimeType, RefundReasonCode } from '../types/payments'
@@ -31,8 +32,14 @@ const ALLOWED_MIME: EvidenceMimeType[] = ['image/jpeg', 'image/png', 'image/webp
  *   (`physicalReturnRequired: true`); money moves only after the item is back;
  * - paid but not shipped → **cancel & refund** (`physicalReturnRequired: false`),
  *   no photos.
+ *
+ * A refund is always for ONE line of the order. A multi-item order sends that
+ * line's `orderLineId` (else PAYMENTS_ORDER_LINE_REQUIRED) — the line comes from
+ * `lineId`, or the buyer picks it here. A line of several units can be refunded in
+ * part: `quantity` units, asking for their price. A single-item order sends what
+ * it always did.
  */
-export default function RefundScreen({ orderId }: { orderId?: string }) {
+export default function RefundScreen({ orderId, lineId }: { orderId?: string; lineId?: string }) {
     const { data: order, isLoading } = useOrder(orderId)
     const requestRefund = useRequestRefund()
     const getUploadUrl = useReturnEvidenceUploadUrl()
@@ -41,6 +48,8 @@ export default function RefundScreen({ orderId }: { orderId?: string }) {
     const [reason, setReason] = useState('')
     const [photos, setPhotos] = useState<ImagePicker.ImagePickerAsset[]>([])
     const [busy, setBusy] = useState(false)
+    const [pickedLineId, setPickedLineId] = useState<string | null>(lineId ?? null)
+    const [quantity, setQuantity] = useState<number | null>(null)
 
     if (isLoading || !order) {
         return (
@@ -54,9 +63,14 @@ export default function RefundScreen({ orderId }: { orderId?: string }) {
     }
 
     const isReturn = order.status === 'SHIPPED' || order.status === 'DELIVERED'
+    const lines = orderLinesOf(order)
+    const several = hasSeveralLines(order)
+    const line: OrderLineView | undefined = several ? lines.find((l) => l.id === pickedLineId) : lines[0]
+    const units = line ? Math.min(quantity ?? line.quantity, line.quantity) : 0
+    const amount = line ? refundAmountFor(line, units) : undefined
     const trimmed = reason.trim()
     const reasonOk = isReturn ? trimmed.length >= MIN_RETURN_REASON : trimmed.length >= 1
-    const canSubmit = reasonOk && (!isReturn || photos.length >= 1) && !busy
+    const canSubmit = !!line && (!several || line.canRequestRefund) && reasonOk && (!isReturn || photos.length >= 1) && !busy
 
     const pickPhotos = async () => {
         const res = await ImagePicker.launchImageLibraryAsync({
@@ -92,6 +106,10 @@ export default function RefundScreen({ orderId }: { orderId?: string }) {
             }
             await requestRefund.mutateAsync({
                 orderId: order.id,
+                // Multi-item: the line is required. Single-item: the body stays as it always was.
+                ...(several && line?.id ? { orderLineId: line.id } : {}),
+                // Some of the line's units: how many, and their price. All of them: neither (the server defaults to all).
+                ...(line && units < line.quantity ? { quantity: units, amount } : {}),
                 reasonCode,
                 reason: trimmed,
                 physicalReturnRequired: isReturn,
@@ -122,8 +140,77 @@ export default function RefundScreen({ orderId }: { orderId?: string }) {
         >
             <PageIntro
                 title={isReturn ? 'Return item' : 'Cancel & refund'}
-                subtitle={`${order.product.name} · ${formatMoney(order.amount, order.currency)}`}
+                subtitle={
+                    line
+                        ? `${line.product.name}${units > 1 ? ` × ${units}` : ''} · ${formatMoney(amount ?? line.refundable ?? line.lineTotal, order.currency)}`
+                        : `${order.product.name} · ${formatMoney(order.amount, order.currency)}`
+                }
             />
+
+            {several && (
+                <View className="gap-[10px]">
+                    <SectionHeading title="Which item?" />
+                    {lines.map((l) => {
+                        const selected = l.id === pickedLineId
+                        return (
+                            <TouchableOpacity
+                                key={l.id ?? l.product.id}
+                                accessibilityRole="radio"
+                                accessibilityState={{ selected, disabled: !l.canRequestRefund }}
+                                disabled={!l.canRequestRefund}
+                                onPress={() => {
+                                    setPickedLineId(l.id)
+                                    setQuantity(null)
+                                }}
+                                className={`rounded border p-3 ${selected ? 'border-[#2563eb] bg-[#eff6ff]' : 'border-[#e5e7eb] bg-white'}`}
+                                style={{ opacity: l.canRequestRefund ? 1 : 0.5 }}
+                            >
+                                <Text className="font-syne-bold text-xs text-[#111827]">{`${l.product.name} · Qty ${l.quantity}`}</Text>
+                                <Text className="font-syne text-[11px] text-[#6b7280]">
+                                    {l.canRequestRefund
+                                        ? `Up to ${formatMoney(l.refundable ?? l.lineTotal, order.currency)}`
+                                        : 'A refund is not available for this item right now.'}
+                                </Text>
+                            </TouchableOpacity>
+                        )
+                    })}
+                </View>
+            )}
+
+            {line && line.quantity > 1 && (
+                <View className="gap-[10px]">
+                    <SectionHeading title={isReturn ? 'How many are you returning?' : 'How many to cancel?'} />
+                    <View className="flex-row items-center gap-3">
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Fewer"
+                            disabled={units <= 1}
+                            onPress={() => setQuantity(Math.max(1, units - 1))}
+                            className="size-9 items-center justify-center rounded border border-[#bfdbfe] bg-[#eff6ff]"
+                            style={{ opacity: units <= 1 ? 0.4 : 1 }}
+                        >
+                            <Minus size={14} color="#2563eb" />
+                        </TouchableOpacity>
+                        <Text className="min-w-[24px] text-center font-syne-bold text-base text-[#111827]">{units}</Text>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="More"
+                            disabled={units >= line.quantity}
+                            onPress={() => setQuantity(Math.min(line.quantity, units + 1))}
+                            className="size-9 items-center justify-center rounded border border-[#bfdbfe] bg-[#eff6ff]"
+                            style={{ opacity: units >= line.quantity ? 0.4 : 1 }}
+                        >
+                            <Plus size={14} color="#2563eb" />
+                        </TouchableOpacity>
+                        <Text className="flex-1 font-syne text-[11px] text-[#6b7280]">{`of ${line.quantity}`}</Text>
+                    </View>
+                    {amount && (
+                        <Text className="font-syne text-[10px] leading-[15px] text-[#6b7280]">
+                            {`You'll be refunded ${formatMoney(amount, order.currency)} for ${units} item${units === 1 ? '' : 's'} (tax included; delivery is not refunded for part of an item).`}
+                        </Text>
+                    )}
+                </View>
+            )}
 
             <View className="gap-[10px]">
                 <SectionHeading title="Reason" />

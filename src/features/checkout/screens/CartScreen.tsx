@@ -1,13 +1,14 @@
 import { useAuth } from '@clerk/clerk-expo'
 import { router, useLocalSearchParams } from 'expo-router'
-import { Check, ShoppingBag } from 'lucide-react-native'
+import { Check, Minus, Plus, ShoppingBag } from 'lucide-react-native'
 import React, { useState } from 'react'
 import { ActivityIndicator, Alert, Image, Text, TouchableOpacity, View } from 'react-native'
 
 import SignInPopup from '@/components/auth/SignInPopup'
 import { describeApiError } from '@/lib/api-errors'
 import { formatRewardPoints } from '@/features/products/utils/format'
-import { useClearCart, useRemoveCartItem } from '../api/cartMutations'
+import { useMarketState } from '@/features/market/store/marketStore'
+import { useClearCart, useRemoveCartItem, useUpdateCartQuantity } from '../api/cartMutations'
 import { cartErrorMessage, unavailableLabel } from '../api/cartErrors'
 import { useCart } from '../api/getCart'
 import {
@@ -24,19 +25,26 @@ import {
     TotalRow,
 } from '../components/CheckoutParts'
 import { WishlistHeaderButton } from '@/features/wishlist/components/WishlistHeaderButton'
-import { checkoutActions } from '../store/checkoutStore'
+import { useCartBrandGroups } from '../hooks/useCartBrandGroups'
+import { checkoutActions, useCheckoutState } from '../store/checkoutStore'
 import { CartItemView } from '../types/checkout'
 import PriceText from '@/features/market/components/PriceText'
 import { usePriceView } from '@/features/market/hooks/usePriceView'
+import { BrandGroup, MAX_LINE_QUANTITY, MAX_ORDER_LINES, isMultiItem } from '../utils/basket'
+import { checkoutLinesOf, groupLabel, isCheckoutable, rowQuantity, rowsSubtotals } from '../utils/cart'
 import { formatMoney } from '../utils/money'
 
+const subtotalText = (subtotals: { currency: string; amount: string }[]) =>
+    subtotals.length ? subtotals.map((s) => formatMoney(s.amount, s.currency)).join(' + ') : '—'
+
 /**
- * 01 · Your cart (Figma), on the Cart API (`GET/DELETE /cart`).
+ * 01 · Your cart (Figma), on the Cart API (`GET/PATCH/DELETE /cart`).
  *
- * The cart is a list of drops the buyer means to buy — one unit per row, no
- * quantity, no stored price (price and availability are read live). Each row is
- * paid for on its own, so each has its own Checkout. Delivery, payment and the
- * steps after this screen are still the static mock flow.
+ * The cart is a list of drops the buyer means to buy, each row with a quantity
+ * (1–5) and a live price (nothing is stored or held). One order may hold one
+ * brand only, so the rows are grouped by brand and each group is checked out as
+ * one order: one quote, one payment, one invoice. While the server has
+ * multi-item checkout switched off, a row can still be bought on its own.
  */
 export default function CartScreen() {
     // Set by Add to Cart, so the "added" note only shows right after adding.
@@ -47,6 +55,10 @@ export default function CartScreen() {
     const cart = useCart()
     const removeItem = useRemoveCartItem()
     const clearCart = useClearCart()
+    const updateQuantity = useUpdateCartQuantity()
+    const { marketId: selectedMarketId } = useMarketState()
+    const { multiItemOff } = useCheckoutState()
+    const brands = useCartBrandGroups(cart.data?.items ?? [])
 
     // Signed out: the cart belongs to an account.
     if (isLoaded && !isSignedIn) {
@@ -125,6 +137,12 @@ export default function CartScreen() {
             onError: (err) => Alert.alert('Could not remove', cartErrorMessage(err)),
         })
 
+    const onQuantity = (item: CartItemView, quantity: number) =>
+        updateQuantity.mutate(
+            { itemId: item.id, quantity },
+            { onError: (err) => Alert.alert('Could not change the quantity', cartErrorMessage(err)) },
+        )
+
     const onClear = () =>
         Alert.alert('Empty your cart?', 'This removes every item.', [
             { text: 'Cancel', style: 'cancel' },
@@ -138,24 +156,28 @@ export default function CartScreen() {
             },
         ])
 
-    /** Each row is its own order: hand just this drop to the checkout flow. */
-    const onCheckout = (item: CartItemView) => {
+    /** One brand's checkoutable rows become one order. */
+    const onCheckoutGroup = (group: BrandGroup<CartItemView>) => {
+        checkoutActions.startWithLines(checkoutLinesOf(group.rows, selectedMarketId))
+        router.push('/checkout/delivery' as never)
+    }
+
+    /** One unit of one drop on its own — the single-item checkout every server accepts. */
+    const onBuyOne = (item: CartItemView) => {
         checkoutActions.startWith(item.productId, item.variant?.label ?? null, item.variant?.id ?? null)
         router.push('/checkout/delivery' as never)
     }
 
-    // The footer joins currencies; the order summary below lists one line each.
-    const subtotalText = summary.subtotals.length
-        ? summary.subtotals.map((s) => formatMoney(s.amount, s.currency)).join(' + ')
-        : '—'
+    const unitCount = items.reduce((n, r) => n + rowQuantity(r), 0)
     // One line per currency: two appear when some rows are priced in another market.
     const subtotalLabel = `Subtotal · ${summary.purchasableCount} item${summary.purchasableCount === 1 ? '' : 's'}`
 
     const pendingPoints = items.reduce(
-        (sum, item) => sum + (item.product?.isPurchasable ? (item.product.rewardPoints ?? 0) : 0),
+        (sum, item) => sum + (item.product?.isPurchasable ? (item.product.rewardPoints ?? 0) * rowQuantity(item) : 0),
         0,
     )
     const points = pendingPoints > 0 ? formatRewardPoints(pendingPoints) : null
+    const severalOrders = brands.groups.length > 1
 
     return (
         <CheckoutShell
@@ -164,10 +186,12 @@ export default function CartScreen() {
             footer={
                 <>
                     <View className="w-full">
-                        <TotalRow label="Subtotal" value={subtotalText} />
+                        <TotalRow label="Subtotal" value={subtotalText(summary.subtotals)} />
                     </View>
                     <Text className="w-full font-syne text-[10px] leading-[14px] text-[#6b7280]">
-                        Each drop is paid for separately — use Checkout on the item you want.
+                        {severalOrders
+                            ? 'Items from different brands are paid for as separate orders — use Checkout on each.'
+                            : 'Everything you can buy here is paid for in one order.'}
                     </Text>
                     <SecondaryLink label="Continue shopping" onPress={() => router.replace('/(tabs)/discover' as never)} />
                 </>
@@ -184,21 +208,73 @@ export default function CartScreen() {
                 </View>
             )}
 
-            <View className="gap-[14px]">
+            {multiItemOff && (
+                <View className="rounded border border-[#fcd34d] bg-[#fffaed] p-3">
+                    <Text className="font-syne-semibold text-[11px] leading-[16px] text-[#d97706]">
+                        {"Paying for several items in one order isn't switched on yet. Use “Buy just this” to buy one item at a time."}
+                    </Text>
+                </View>
+            )}
+
+            <View className="gap-[18px]">
                 <SectionHeading
-                    title={items.length === 1 ? 'Your drop' : 'Your drops'}
+                    title={items.length === 1 ? 'Your drop' : `Your drops · ${unitCount} items`}
                     action={items.length > 1 ? 'Empty cart' : undefined}
                     onAction={onClear}
                 />
-                {items.map((item) => (
-                    <CartRow
-                        key={item.id}
-                        item={item}
-                        removing={removeItem.isPending && removeItem.variables === item.id}
-                        onRemove={() => onRemove(item)}
-                        onCheckout={() => onCheckout(item)}
-                    />
-                ))}
+                {brands.groups.map((group, gi) => {
+                    const lines = checkoutLinesOf(group.rows, selectedMarketId)
+                    const multi = isMultiItem(lines)
+                    const blockedByServer = multiItemOff && multi
+                    const tooMany = lines.length > MAX_ORDER_LINES
+                    const groupUnits = lines.reduce((n, l) => n + l.quantity, 0)
+                    const label = groupLabel(group.rows)
+                    const leftOut = group.rows.length - lines.length
+                    return (
+                        <View key={group.key} className="gap-[14px]">
+                            {severalOrders && (
+                                <Text className="font-syne-bold text-[13px] text-[#111827]">
+                                    {`Order ${gi + 1}${label ? ` · ${label}` : ''}`}
+                                </Text>
+                            )}
+                            {group.rows.map((item) => (
+                                <CartRow
+                                    key={item.id}
+                                    item={item}
+                                    removing={removeItem.isPending && removeItem.variables === item.id}
+                                    updating={updateQuantity.isPending && updateQuantity.variables?.itemId === item.id}
+                                    onRemove={() => onRemove(item)}
+                                    onQuantity={(q) => onQuantity(item, q)}
+                                    // Buying one unit on its own works on every server: offered whenever this group is a basket.
+                                    onBuyOne={multi ? () => onBuyOne(item) : undefined}
+                                />
+                            ))}
+                            {leftOut > 0 && lines.length > 0 && (
+                                <Text className="font-syne text-[11px] leading-[16px] text-[#6b7280]">
+                                    {`${leftOut === 1 ? "1 item can't" : `${leftOut} items can't`} be bought right now and stays in your cart.`}
+                                </Text>
+                            )}
+                            {lines.length > 0 && (
+                                <View className="gap-2">
+                                    <AmountRow
+                                        label={`${severalOrders ? 'This order' : 'Items'} · ${groupUnits} item${groupUnits === 1 ? '' : 's'}`}
+                                        value={subtotalText(rowsSubtotals(group.rows.filter((r) => isCheckoutable(r, selectedMarketId))))}
+                                    />
+                                    {tooMany && (
+                                        <Text className="font-syne text-[11px] leading-[16px] text-[#d97706]">
+                                            {`One order can hold up to ${MAX_ORDER_LINES} different drops. Remove some to check out.`}
+                                        </Text>
+                                    )}
+                                    <PrimaryAction
+                                        label={brands.loading ? 'Checking items…' : multi ? `Checkout ${groupUnits} items` : 'Checkout'}
+                                        onPress={() => onCheckoutGroup(group)}
+                                        disabled={brands.loading || blockedByServer || tooMany}
+                                    />
+                                </View>
+                            )}
+                        </View>
+                    )
+                })}
             </View>
 
             <GroupedCard>
@@ -220,7 +296,7 @@ export default function CartScreen() {
                     </Text>
                 )}
                 <Text className="font-syne text-[11px] leading-[16px] text-[#6b7280]">
-                    Delivery and tax are calculated at checkout. Prices are the current ones and can change.
+                    Prices include tax. Delivery is added at checkout. Prices are the current ones and can change.
                 </Text>
             </GroupedCard>
 
@@ -229,22 +305,29 @@ export default function CartScreen() {
     )
 }
 
-/** One cart row: the drop, its variant, live price, state and its own Checkout. */
+/** One cart row: the drop, its variant, live price, state and quantity. */
 function CartRow({
     item,
     removing,
+    updating,
     onRemove,
-    onCheckout,
+    onQuantity,
+    onBuyOne,
 }: {
     item: CartItemView
     removing: boolean
+    updating: boolean
     onRemove: () => void
-    onCheckout: () => void
+    onQuantity: (quantity: number) => void
+    /** Set when the row sits in a multi-item basket: buy one unit of it alone. */
+    onBuyOne?: () => void
 }) {
     const product = item.product
-    // Not sold in the selected market (the server fell back to another market's price): no Checkout.
+    // Not sold in the selected market (the server fell back to another market's price): not checkable.
     const soldHere = usePriceView(product?.price).soldHere
     const outOfRegion = product?.unavailableReason === 'NOT_AVAILABLE_IN_REGION'
+    const quantity = rowQuantity(item)
+    const buyable = !!product?.isPurchasable && soldHere
 
     return (
         <GroupedCard className={outOfRegion ? 'opacity-60' : undefined}>
@@ -280,7 +363,7 @@ function CartRow({
             {product && !product.isPurchasable && (
                 <View className="rounded border border-[#fcd34d] bg-[#fffaed] px-3 py-2">
                     <Text className="font-syne-semibold text-[11px] text-[#d97706]">
-                        {unavailableLabel(product.unavailableReason)}
+                        {`${product.name}: ${unavailableLabel(product.unavailableReason).toLowerCase()}`}
                     </Text>
                 </View>
             )}
@@ -288,25 +371,64 @@ function CartRow({
             <Divider />
 
             <View className="flex-row items-center justify-between">
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    hitSlop={8}
-                    onPress={() => Alert.alert('Save for later', 'Saved items are coming soon.')}
-                >
-                    <Text className="font-syne-bold text-xs text-[#2563eb]">Save for later</Text>
-                </TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" hitSlop={8} disabled={removing} onPress={onRemove}>
-                    {removing ? (
-                        <ActivityIndicator size="small" color="#6b7280" />
-                    ) : (
-                        <Text className="font-syne text-[11px] text-[#6b7280] underline">Remove</Text>
-                    )}
-                </TouchableOpacity>
+                {product ? (
+                    <QuantityStepper quantity={quantity} busy={updating} onChange={onQuantity} />
+                ) : (
+                    <View />
+                )}
+                <View className="flex-row items-center gap-4">
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        hitSlop={8}
+                        onPress={() => Alert.alert('Save for later', 'Saved items are coming soon.')}
+                    >
+                        <Text className="font-syne-bold text-xs text-[#2563eb]">Save for later</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity accessibilityRole="button" hitSlop={8} disabled={removing} onPress={onRemove}>
+                        {removing ? (
+                            <ActivityIndicator size="small" color="#6b7280" />
+                        ) : (
+                            <Text className="font-syne text-[11px] text-[#6b7280] underline">Remove</Text>
+                        )}
+                    </TouchableOpacity>
+                </View>
             </View>
 
-            {product && (
-                <PrimaryAction label="Checkout" onPress={onCheckout} disabled={!product.isPurchasable || !soldHere} />
+            {onBuyOne && buyable && (
+                <TouchableOpacity accessibilityRole="button" hitSlop={8} onPress={onBuyOne} className="self-start">
+                    <Text className="font-syne-bold text-xs text-[#2563eb]">Buy just this (1 item)</Text>
+                </TouchableOpacity>
             )}
         </GroupedCard>
+    )
+}
+
+/** − 2 + : 1 to 5 units, each its own numbered piece. */
+function QuantityStepper({ quantity, busy, onChange }: { quantity: number; busy: boolean; onChange: (q: number) => void }) {
+    const step = (delta: number) => {
+        const next = quantity + delta
+        if (next >= 1 && next <= MAX_LINE_QUANTITY && !busy) onChange(next)
+    }
+    const button = (delta: number, disabled: boolean, label: string) => (
+        <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ disabled }}
+            disabled={disabled}
+            hitSlop={6}
+            onPress={() => step(delta)}
+            className={`size-8 items-center justify-center rounded border ${disabled ? 'border-[#e5e7eb]' : 'border-[#bfdbfe] bg-[#eff6ff]'}`}
+        >
+            {delta < 0 ? <Minus size={14} color={disabled ? '#d1d5db' : '#2563eb'} /> : <Plus size={14} color={disabled ? '#d1d5db' : '#2563eb'} />}
+        </TouchableOpacity>
+    )
+    return (
+        <View className="flex-row items-center gap-2" accessibilityLabel={`Quantity ${quantity}`}>
+            {button(-1, busy || quantity <= 1, 'Decrease quantity')}
+            <View className="min-w-[24px] items-center">
+                {busy ? <ActivityIndicator size="small" color="#2563eb" /> : <Text className="font-syne-bold text-sm text-[#111827]">{quantity}</Text>}
+            </View>
+            {button(1, busy || quantity >= MAX_LINE_QUANTITY, 'Increase quantity')}
+        </View>
     )
 }

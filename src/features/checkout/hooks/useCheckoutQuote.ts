@@ -7,16 +7,18 @@ import { marketActions } from '@/features/market/store/marketStore'
 import { useCheckoutQuote as useQuote } from '@/features/payments/api/quote'
 import { CheckoutQuoteInput } from '@/features/payments/types/payments'
 import { useCheckoutState } from '../store/checkoutStore'
+import { toBasketFields } from '../utils/basket'
+import { normalizeQuote } from '../utils/quote'
 
 /**
- * The checkout's server-side view of one purchase: the buyer's address (the one
+ * The checkout's server-side view of one basket (one drop, or one brand's rows): the buyer's address (the one
  * they picked, else their default), the active market (automatic from the address
  * and device region, or the one they chose), and the live quote for all of it.
  * Price, tax and currency all come from the quote — `totalAmount` is exactly what
  * the card is charged — so the screens never compute money themselves.
  */
 export function useCheckoutPlan() {
-    const { productId, variantId, selectedAddressId } = useCheckoutState()
+    const { lines, selectedAddressId } = useCheckoutState()
     const addressesQuery = useAddresses()
     const { market, isLoading: marketLoading } = useActiveMarket()
 
@@ -25,11 +27,11 @@ export function useCheckoutPlan() {
         addresses.find((a) => a.id === selectedAddressId) ?? addresses.find((a) => a.isDefault) ?? addresses[0]
 
     // Wait for the market so the first quote is already in the right currency.
+    // One unit of one drop is sent as the old single-product body; anything more as `items`.
     const input: CheckoutQuoteInput | null =
-        productId && !marketLoading
+        lines.length > 0 && !marketLoading
             ? {
-                productId,
-                variantId: variantId ?? undefined,
+                ...toBasketFields(lines),
                 marketId: market?.id,
                 shippingAddressId: address?.id,
                 billingAddressId: address?.id,
@@ -37,6 +39,8 @@ export function useCheckoutPlan() {
             : null
     const quoteQuery = useQuote(input)
     const quote = quoteQuery.data
+    // Old and new servers read the same way: per-line amounts and totals.
+    const basket = quote ? normalizeQuote(quote) : undefined
 
     // The quote says which market its price belongs to. If that is not the one we
     // asked for, trust the server: adopt it, so every screen agrees (the quote key
@@ -53,6 +57,7 @@ export function useCheckoutPlan() {
         input,
         market,
         quote,
+        basket,
         quoteLoading: quoteQuery.isLoading,
         quoteError: (quoteQuery.isError ? quoteQuery.error : null) as unknown,
         refetchQuote: quoteQuery.refetch,

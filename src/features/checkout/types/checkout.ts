@@ -20,6 +20,7 @@ export interface CheckoutItem {
     quantity: number
     /** The chosen variant ("Size M"), when the drop has them. */
     variantLabel?: string | null
+    variantId?: string | null
 }
 
 export interface OrderTotals {
@@ -64,13 +65,15 @@ export interface CartDropCard {
     variants: CartDropVariant[]
 }
 
-/** One cart row: one drop (and variant), one unit. No quantity. */
+/** One cart row: one drop (and variant). `quantity` units, 1–5 (PATCH /cart/:itemId). */
 export interface CartItemView {
     /** CartItem id — use it for DELETE /cart/:itemId. */
     id: string
     /** The drop id — what POST /checkout takes. */
     productId: string
     variant: { id: string; label: string } | null
+    /** Units wanted, 1–5. Older servers omit it: read as 1. */
+    quantity?: number
     addedAt: string
     /** Null only if the drop row is gone. */
     product: CartDropCard | null
@@ -88,4 +91,10 @@ export interface CartView {
     /** Newest first. */
     items: CartItemView[]
     summary: CartSummary
+    /**
+     * The purchasable rows as `items` for POST /checkout (whole cart, one order).
+     * Older servers omit it. The app builds each brand's basket from `items`
+     * instead, because one order may hold one brand only.
+     */
+    checkoutItems?: { productId: string; variantId?: string | null; quantity: number }[]
 }

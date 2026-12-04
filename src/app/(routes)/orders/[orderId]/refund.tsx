@@ -3,8 +3,8 @@ import React from "react";
 
 import RefundScreen from "@/features/payments/screens/RefundScreen";
 
-/** Request a refund / return an item. */
+/** Request a refund / return an item. `lineId`: the order line (multi-item orders). */
 export default function OrderRefundRoute() {
-    const { orderId } = useLocalSearchParams<{ orderId?: string }>();
-    return <RefundScreen orderId={orderId ? String(orderId) : undefined} />;
+    const { orderId, lineId } = useLocalSearchParams<{ orderId?: string; lineId?: string }>();
+    return <RefundScreen orderId={orderId ? String(orderId) : undefined} lineId={lineId ? String(lineId) : undefined} />;
 }

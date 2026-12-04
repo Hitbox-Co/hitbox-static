@@ -4,10 +4,32 @@
  * the server moves the order to PAID, and the app polls `GET /orders/:orderId`.
  */
 
-export interface CheckoutInput {
+/** One line of a basket: a drop, optionally a variant, and how many units (1 to 5). */
+export interface BasketLine {
     productId: string
-    /** Omit for a drop without variants. */
+    /** Null for a drop without variants. */
+    variantId: string | null
+    quantity: number
+}
+
+/** A basket line as `POST /checkout` and `/checkout/quote` take it (`items[]`). */
+export interface BasketItemInput {
+    productId: string
+    /** Omitted for a drop without variants. */
     variantId?: string
+    quantity: number
+}
+
+/**
+ * What is being bought: EITHER `items` (1 to 10 lines) OR the single-product shape
+ * every older build sends, never both. `buildBasketFields` picks: one line of one
+ * unit keeps the old body, anything else is `items`.
+ */
+export type BasketFields =
+    | { productId: string; variantId?: string; items?: never }
+    | { items: BasketItemInput[]; productId?: never; variantId?: never }
+
+export type CheckoutInput = BasketFields & {
     /** Needed when the drop is priced in more than one market. */
     marketId?: string
     termsAccepted: true
@@ -22,9 +44,7 @@ export interface Market {
     countryCodes: string[]
 }
 
-export interface CheckoutQuoteInput {
-    productId: string
-    variantId?: string
+export type CheckoutQuoteInput = BasketFields & {
     marketId?: string
     shippingAddressId?: string
     billingAddressId?: string
@@ -32,7 +52,47 @@ export interface CheckoutQuoteInput {
 
 export type QuoteUnavailableReason = 'NOT_PUBLISHED' | 'NOT_OPEN_YET' | 'CLOSED' | 'SOLD_OUT'
 
-/** The price before paying. Money and rates are strings; prices are tax-inclusive. */
+export type QuoteAvailability = 'IN_STOCK' | 'SOLD_OUT' | 'NOT_ON_SALE'
+
+/** One priced line of a quote (`lines[]`). Prices are tax-inclusive. */
+export interface CheckoutQuoteLine {
+    productId: string
+    variantId: string | null
+    quantity: number
+    /** One unit, tax included. */
+    unitPrice: string
+    /** unitPrice × quantity, tax included. */
+    lineSubtotal: string
+    taxType: 'GST' | 'SALES_TAX' | 'EXEMPT' | null
+    taxRate: string
+    /** The tax inside lineSubtotal. */
+    taxAmount: string
+    /** On top of the price, untaxed. */
+    shippingAmount: string
+    /** lineSubtotal + shippingAmount. */
+    lineTotal: string
+    availability: QuoteAvailability
+    unavailableReason: QuoteUnavailableReason | null
+}
+
+/** The whole basket: what the single PaymentIntent charges. */
+export interface CheckoutQuoteTotals {
+    /** Sum of the lines' tax-inclusive prices. */
+    subtotal: string
+    /** Tax contained in the subtotal. */
+    taxAmount: string
+    shippingAmount: string
+    discountAmount: string
+    /** subtotal + shipping − discount: the card is charged this. */
+    totalAmount: string
+}
+
+/**
+ * The price before paying. Money and rates are strings; prices are tax-inclusive.
+ * The top-level price fields describe the FIRST line (one unit), as they always did;
+ * the basket is `lines` and `totals` (absent from servers older than multi-item
+ * orders — read it through `normalizeQuote`).
+ */
 export interface CheckoutQuote {
     productId: string
     variantId: string | null
@@ -53,6 +113,8 @@ export interface CheckoutQuote {
     unavailableReason: QuoteUnavailableReason | null
     /** true: POST /checkout refuses without a billing address. */
     billingAddressRequired: boolean
+    lines?: CheckoutQuoteLine[]
+    totals?: CheckoutQuoteTotals
 }
 
 /** The result of checkout and resume. */
@@ -67,7 +129,11 @@ export interface CheckoutView {
     currency: string
     gateway: 'STRIPE'
     status: 'INITIATED' | 'PENDING'
-    /** Stripe PaymentIntent client secret; null when the server has no Stripe adapter. */
+    /** Lines in the order (multi-item servers). `amount` is always the order's grand total. */
+    lineCount?: number
+    /** Every unit held for the order; `skuId` / `reservationId` above are the first. */
+    holds?: { reservationId: string; skuId: string; orderLineId: string | null }[]
+    /** Stripe PaymentIntent client secret — ONE per order, whatever the line count; null without a Stripe adapter. */
     clientToken: string | null
     gatewayRef: string | null
 }
@@ -84,10 +150,14 @@ export type RefundReasonCode =
 
 export interface RefundInput {
     orderId: string
+    /** The order line to refund: required when the order has several lines (PAYMENTS_ORDER_LINE_REQUIRED). */
+    orderLineId?: string
+    /** Units coming back (1–5, at most the line's quantity). Omit for all of them. */
+    quantity?: number
     reasonCode: RefundReasonCode
     /** 1–1000 chars; at least 20 on a return. */
     reason: string
-    /** Decimal string; defaults to the full order amount. */
+    /** Decimal string; defaults to what is left on the line. */
     amount?: string
     /** true (default) for a delivered item; false to cancel a paid order that has not shipped. */
     physicalReturnRequired?: boolean
@@ -110,6 +180,10 @@ export interface RefundEvidence {
 export interface RefundView {
     id: string
     orderId: string
+    /** The line it is for; null only on a refund older than order lines. */
+    orderLineId?: string | null
+    /** Units it takes back; null = decided by the rules. */
+    quantity?: number | null
     reason: string
     reasonCode: RefundReasonCode
     status: 'REQUESTED' | 'AWAITING_RETURN' | 'APPROVED' | 'PROCESSED' | 'REJECTED'

@@ -158,9 +158,12 @@ function OrderRow({ order }: { order: BuyerOrderListItem }) {
                                 {order.product.name}
                             </Text>
                         </View>
-                        {(order.product.artistName || order.variantLabel) && (
+                        {/* The list describes the order's first line; its quantity shows when it is more than one. */}
+                        {(order.product.artistName || order.variantLabel || order.quantity > 1) && (
                             <Text numberOfLines={1} className="font-syne text-[11px] text-[#6b7280]">
-                                {[order.product.artistName, order.variantLabel].filter(Boolean).join(' · ')}
+                                {[order.product.artistName, order.variantLabel, order.quantity > 1 ? `Qty ${order.quantity}` : null]
+                                    .filter(Boolean)
+                                    .join(' · ')}
                             </Text>
                         )}
                         <View className="flex-row items-center gap-2">

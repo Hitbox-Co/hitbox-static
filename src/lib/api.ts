@@ -207,8 +207,13 @@ export function useApi() {
          * orders list, whose fields sit at the top level. Returns the body as sent.
          */
         getRaw: <T>(path: string) => request<T>(path),
-        post: async <T>(path: string, body?: unknown) =>
-            (await request<{ data: T }>(path, { method: 'POST', body: body != null ? JSON.stringify(body) : undefined })).data,
+        /** `headers` adds to the defaults, e.g. checkout's `Idempotency-Key`. */
+        post: async <T>(path: string, body?: unknown, headers?: Record<string, string>) =>
+            (await request<{ data: T }>(path, {
+                method: 'POST',
+                body: body != null ? JSON.stringify(body) : undefined,
+                ...(headers ? { headers } : {}),
+            })).data,
         patch: async <T>(path: string, body: unknown) =>
             (await request<{ data: T }>(path, { method: 'PATCH', body: JSON.stringify(body) })).data,
         delete: async (path: string) => { await request<undefined>(path, { method: 'DELETE' }) },

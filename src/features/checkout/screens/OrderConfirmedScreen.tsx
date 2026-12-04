@@ -5,6 +5,7 @@ import { ActivityIndicator, Image, Text, View } from 'react-native'
 
 import { useOrder } from '@/features/orders/api/getOrders'
 import { formatOrderDate } from '@/features/orders/utils/format'
+import { hasSeveralLines, orderLinesOf, orderTotal, orderUnitCount } from '@/features/orders/utils/lines'
 import { CheckoutShell, Divider, PageIntro, PrimaryAction, SecondaryLink, TotalRow } from '../components/CheckoutParts'
 import { checkoutActions } from '../store/checkoutStore'
 import { formatMoney } from '../utils/money'
@@ -42,6 +43,9 @@ export default function OrderConfirmedScreen() {
         )
     }
 
+    const units = orderUnitCount(order)
+    const lines = orderLinesOf(order)
+
     if (order.status === 'PENDING_PAYMENT') {
         return (
             <CheckoutShell showBag={false} footer={<SecondaryLink label="View my orders" onPress={goOrders} />}>
@@ -67,7 +71,7 @@ export default function OrderConfirmedScreen() {
                 <View className="gap-2 rounded border border-[#fecaca] bg-[#fef2f2] p-[14px]">
                     <Text className="font-syne-bold text-[13px] text-[#dc2626]">This order was cancelled</Text>
                     <Text className="font-syne text-xs leading-[18px] text-[#6b7280]">
-                        {order.payment.failureReason ?? 'The payment was not completed, so the item was released.'}
+                        {order.payment.failureReason ?? `The payment was not completed, so the ${units === 1 ? 'item was' : 'items were'} released.`}
                     </Text>
                 </View>
             </CheckoutShell>
@@ -91,7 +95,9 @@ export default function OrderConfirmedScreen() {
                     <Check size={20} color="#fff" strokeWidth={3} />
                 </View>
                 <View className="flex-1 gap-[3px]">
-                    <Text className="font-syne-bold text-xs leading-[17px] text-[#052e16]">Thanks. Your drop is ordered.</Text>
+                    <Text className="font-syne-bold text-xs leading-[17px] text-[#052e16]">
+                        {units === 1 ? 'Thanks. Your drop is ordered.' : `Thanks. Your ${units} items are ordered.`}
+                    </Text>
                     <Text className="font-syne text-[10px] text-[rgba(5,46,22,0.6)]">
                         {[order.reference ? `Order ${order.reference}` : null, formatOrderDate(order.placedAt)].filter(Boolean).join(' · ')}
                     </Text>
@@ -99,6 +105,22 @@ export default function OrderConfirmedScreen() {
             </View>
 
             <View className="gap-3 rounded border border-[#e5e7eb] bg-white p-4">
+                {hasSeveralLines(order) ? (
+                    lines.map((line) => (
+                        <View key={line.id ?? line.product.id} className="flex-row items-center gap-3">
+                            <View style={{ width: 48, height: 48, borderRadius: 4, overflow: 'hidden', backgroundColor: '#eef2ff' }}>
+                                {line.product.imageUrl ? (
+                                    <Image source={{ uri: line.product.imageUrl }} resizeMode="cover" style={{ width: '100%', height: '100%' }} />
+                                ) : null}
+                            </View>
+                            <View className="flex-1 gap-[2px]">
+                                <Text numberOfLines={1} className="font-syne-bold text-[13px] text-[#111827]">{line.product.name}</Text>
+                                <Text className="font-syne text-[11px] text-[#6b7280]">{[line.variantLabel, `Qty ${line.quantity}`].filter(Boolean).join(' · ')}</Text>
+                            </View>
+                            <Text className="font-syne-medium text-xs text-[#111827]">{formatMoney(line.lineTotal, order.currency)}</Text>
+                        </View>
+                    ))
+                ) : (
                 <View className="flex-row items-center gap-3">
                     <View style={{ width: 76, height: 76, borderRadius: 4, overflow: 'hidden', backgroundColor: '#eef2ff' }}>
                         {order.product.imageUrl ? (
@@ -113,12 +135,15 @@ export default function OrderConfirmedScreen() {
                         {order.variantLabel && <Text className="font-syne text-[11px] text-[#6b7280]">{order.variantLabel}</Text>}
                     </View>
                 </View>
+                )}
                 <Divider />
-                <TotalRow label="Total paid" value={formatMoney(order.amount, order.currency)} />
+                <TotalRow label="Total paid" value={formatMoney(orderTotal(order), order.currency)} />
             </View>
 
             <Text className="font-syne text-[11px] leading-[16px] text-[#6b7280]">
-                {"Your invoice is issued a moment after payment. Once your item arrives, tap its NFC tag to claim it on HitBox. Purchasing doesn't verify or claim the item."}
+                {units === 1
+                    ? "Your invoice is issued a moment after payment. Once your item arrives, tap its NFC tag to claim it on HitBox. Purchasing doesn't verify or claim the item."
+                    : `One invoice covers the whole order and is issued a moment after payment. Each of your ${units} items has its own NFC tag: tap each one to claim it on HitBox. Purchasing doesn't verify or claim them.`}
             </Text>
         </CheckoutShell>
     )

@@ -33,6 +33,22 @@ export function useAddToCart() {
     })
 }
 
+/**
+ * PATCH /api/v1/cart/:itemId 🔒 — set a row's `quantity` (1–5, each unit its own
+ * numbered piece). Not a reservation: stock is held only at checkout. The cart is
+ * refetched afterwards, so its subtotals multiply by the new quantity.
+ */
+export function useUpdateCartQuantity() {
+    const api = useApi()
+    const queryClient = useQueryClient()
+
+    return useMutation({
+        mutationFn: ({ itemId, quantity }: { itemId: string; quantity: number }) =>
+            api.patch<CartItemView>(CART_ROUTES.item(itemId), { quantity }),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: cartKeys.all }),
+    })
+}
+
 /** DELETE /api/v1/cart/:itemId 🔒 — remove one item. 404 if it is not yours. */
 export function useRemoveCartItem() {
     const api = useApi()

@@ -9,14 +9,14 @@ import {
     Divider,
     GroupedCard,
     NothingToCheckout,
-    OrderItemRow,
     PageIntro,
     PrimaryAction,
     SectionHeading,
     TotalRow,
 } from '../components/CheckoutParts'
+import { BasketItems } from '../components/BasketItems'
 import { Radio } from '../components/Radio'
-import { useCheckoutItem } from '../hooks/useCheckoutItem'
+import { useCheckoutItems } from '../hooks/useCheckoutItem'
 import { formatMoney } from '../utils/money'
 import { useCheckoutPlan } from '../hooks/useCheckoutQuote'
 
@@ -26,10 +26,10 @@ import { useCheckoutPlan } from '../hooks/useCheckoutQuote'
  * there is nothing to pick or store here.
  */
 export default function PaymentScreen() {
-    const { item, isLoading, isError, notForSale, refetch } = useCheckoutItem()
-    const { quote } = useCheckoutPlan()
+    const { items, isLoading, isError, notForSale, refetch } = useCheckoutItems()
+    const { basket } = useCheckoutPlan()
 
-    if (!item) {
+    if (items.length === 0) {
         return (
             <CheckoutShell>
                 <PageIntro title="Payment" />
@@ -46,7 +46,7 @@ export default function PaymentScreen() {
                         {"You'll review your order before making a payment."}
                     </Text>
                     <View className="w-full">
-                        {quote && <TotalRow label={`Order total · ${quote.currency}`} value={formatMoney(quote.totalAmount, quote.currency)} />}
+                        {basket && <TotalRow label={`Order total · ${basket.currency}`} value={formatMoney(basket.totals.totalAmount, basket.currency)} />}
                     </View>
                     <PrimaryAction label="Continue to review" onPress={() => router.push('/checkout/review' as never)} />
                 </>
@@ -54,7 +54,7 @@ export default function PaymentScreen() {
         >
             <CheckoutProgress stage={2} />
             <PageIntro title="Payment" subtitle="Choose how you'd like to pay." />
-            <OrderItemRow item={item} price={quote ? formatMoney(quote.unitPrice, quote.currency) : undefined} />
+            <BasketItems items={items} basket={basket} />
 
             <View className="gap-[10px]">
                 <SectionHeading title="Payment method" />
@@ -68,7 +68,7 @@ export default function PaymentScreen() {
                     <View className="flex-row items-start gap-[10px] pl-7">
                         <ShieldCheck size={16} color="#2563eb" />
                         <Text className="flex-1 font-syne text-[11px] leading-[16px] text-[#6b7280]">
-                            You pay securely with Stripe. Card details are entered on the next step and never touch HitBox.
+                            You pay securely with Stripe, once for the whole order. Card details are entered on the next step and never touch HitBox.
                         </Text>
                     </View>
                 </GroupedCard>

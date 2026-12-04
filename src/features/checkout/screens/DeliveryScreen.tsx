@@ -12,27 +12,27 @@ import {
     CheckoutShell,
     GroupedCard,
     NothingToCheckout,
-    OrderItemRow,
     PageIntro,
     PrimaryAction,
     SecondaryLink,
     SectionHeading,
 } from '../components/CheckoutParts'
 import { AddressLines } from '../components/AddressLines'
+import { BasketItems } from '../components/BasketItems'
 import { QuoteSummary } from '../components/QuoteSummary'
 import { Radio } from '../components/Radio'
-import { useCheckoutItem } from '../hooks/useCheckoutItem'
+import { useCheckoutItems } from '../hooks/useCheckoutItem'
 import { useCheckoutPlan } from '../hooks/useCheckoutQuote'
 import { checkoutActions } from '../store/checkoutStore'
 import { formatMoney } from '../utils/money'
 
 /** 02 · Delivery (Figma). Buy Now enters here and skips the cart. Addresses are the buyer's saved address book. */
 export default function DeliveryScreen() {
-    const { item, isLoading, isError, notForSale, refetch } = useCheckoutItem()
+    const { items, isLoading, isError, notForSale, refetch, nameOf } = useCheckoutItems()
     const plan = useCheckoutPlan()
-    const { address, addresses, quote } = plan
+    const { address, addresses, quote, basket } = plan
 
-    if (!item) {
+    if (items.length === 0) {
         return (
             <CheckoutShell>
                 <PageIntro title="Delivery" />
@@ -58,7 +58,7 @@ export default function DeliveryScreen() {
         >
             <CheckoutProgress stage={1} />
             <PageIntro title="Delivery" />
-            <OrderItemRow item={item} price={quote ? formatMoney(quote.unitPrice, quote.currency) : undefined} />
+            <BasketItems items={items} basket={basket} />
 
             <View className="gap-[10px]">
                 <SectionHeading
@@ -117,7 +117,9 @@ export default function DeliveryScreen() {
                             <Text className="font-syne-bold text-xs text-[#111827]">Standard delivery</Text>
                             <Text className="font-syne text-[10px] text-[#6b7280]">Delivery updates with your order</Text>
                         </View>
-                        <Text className="font-syne-bold text-xs text-[#2563eb]">Free</Text>
+                        <Text className="font-syne-bold text-xs text-[#2563eb]">
+                            {basket && Number(basket.totals.shippingAmount) > 0 ? formatMoney(basket.totals.shippingAmount, basket.currency) : 'Free'}
+                        </Text>
                     </View>
                 </GroupedCard>
             </View>
@@ -125,11 +127,11 @@ export default function DeliveryScreen() {
             {plan.quoteLoading && <ActivityIndicator color="#2563eb" />}
             {plan.quoteError != null && (
                 <View className="items-start gap-3">
-                    <Text className="font-syne text-xs text-[#dc2626]">{paymentErrorMessage(plan.quoteError)}</Text>
+                    <Text className="font-syne text-xs text-[#dc2626]">{paymentErrorMessage(plan.quoteError, nameOf)}</Text>
                     {apiErrorCode(plan.quoteError) === 'ORDERS_NO_PRICE' && <ChangeRegionButton />}
                 </View>
             )}
-            {quote && <QuoteSummary quote={quote} />}
+            {quote && <QuoteSummary quote={quote} nameOf={nameOf} />}
             <NoPriceMarketSheet error={plan.quoteError} />
         </CheckoutShell>
     )

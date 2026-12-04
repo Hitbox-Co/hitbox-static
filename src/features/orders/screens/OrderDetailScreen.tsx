@@ -1,6 +1,6 @@
 import { router } from 'expo-router'
 import { ArrowLeft, Check, Download, FileText, MapPin, Package, Star } from 'lucide-react-native'
-import React from 'react'
+import React, { useState } from 'react'
 import { ActivityIndicator, Alert, Image, Text, TouchableOpacity, View } from 'react-native'
 
 import { CheckoutShell, Divider, GroupedCard, PageIntro, SectionHeading } from '@/features/checkout/components/CheckoutParts'
@@ -9,6 +9,8 @@ import { invoiceErrorMessage, isStorageUnavailable, useDownloadInvoice } from '@
 import { useInvoice } from '@/features/invoices/api/getInvoices'
 import { useProduct } from '@/features/products/api/getProduct'
 import { formatRewardPoints } from '@/features/products/utils/format'
+import { paymentErrorMessage } from '@/features/payments/api/errors'
+import { useResumePayment } from '@/features/payments/hooks/useResumePayment'
 import { ApiRequestError } from '@/lib/api'
 import { orderErrorMessage, useCancelOrder } from '../api/cancelOrder'
 import { useOrder } from '../api/getOrders'
@@ -24,6 +26,15 @@ import {
     refundBlockedText,
     statusWord
 } from '../utils/format'
+import {
+    hasSeveralLines,
+    OrderLineView,
+    orderLinesOf,
+    orderTotal,
+    orderUnitCount,
+    partialRefundAmount,
+    refundsOfLine,
+} from '../utils/lines'
 
 /**
  * Order detail (`GET /api/v1/orders/:orderId`): status steps, payment, the numbered
@@ -33,8 +44,10 @@ import {
  * Polls while the order is PENDING_PAYMENT: the app never decides an order is
  * paid, it waits for the server (Stripe's webhook) to move it on.
  *
- * Complete payment and Request a refund need the payments API (`/checkout/:id/resume`,
- * `/refunds`), which is not connected yet — those two buttons say so.
+ * An order may hold several lines (multi-item orders): each is listed with its
+ * own amounts, refunded amount, refund state and its own Request refund, because
+ * refunds are per line. An order with no line rows reads as its one top-level line.
+ * Complete payment resumes the order's one PaymentIntent (`/checkout/:id/resume`).
  */
 export default function OrderDetailScreen({ orderId }: { orderId?: string }) {
     const { data: order, isLoading, isError, error, refetch } = useOrder(orderId, { poll: true })
@@ -44,6 +57,8 @@ export default function OrderDetailScreen({ orderId }: { orderId?: string }) {
     // tax split — none of them are on the order, so they come from the drop and the invoice.
     const product = useProduct(order?.product.id)
     const invoice = useInvoice(order?.invoice?.id)
+    const resumePayment = useResumePayment()
+    const [resuming, setResuming] = useState(false)
 
     if (isLoading) {
         return (
@@ -80,6 +95,38 @@ export default function OrderDetailScreen({ orderId }: { orderId?: string }) {
     const money = (amount: string) => formatMoney(amount, order.currency)
     const { actions } = order
     const payMinutes = order.payment.status === 'AWAITING_PAYMENT' ? minutesLeft(order.payment.payBy) : null
+    const lines = orderLinesOf(order)
+    const several = hasSeveralLines(order)
+    const units = orderUnitCount(order)
+    const total = orderTotal(order)
+    const refundedSoFar = partialRefundAmount(order)
+    const isReturn = order.status === 'SHIPPED' || order.status === 'DELIVERED'
+
+    /** The refund screen, for one line of a multi-item order (or the whole of a single-item one). */
+    const openRefund = (lineId?: string | null) =>
+        router.push({
+            pathname: '/orders/[orderId]/refund',
+            params: lineId ? { orderId: order.id, lineId } : { orderId: order.id },
+        } as never)
+
+    const onCompletePayment = async () => {
+        if (resuming) return
+        setResuming(true)
+        try {
+            const result = await resumePayment.run(order.id)
+            if (result.status === 'success') {
+                router.replace({ pathname: '/checkout/confirmed', params: { orderId: order.id } } as never)
+            } else if (result.status === 'failed') {
+                Alert.alert('Payment unsuccessful', result.message)
+                refetch()
+            }
+        } catch (err) {
+            Alert.alert("Couldn't complete payment", paymentErrorMessage(err))
+            refetch()
+        } finally {
+            setResuming(false)
+        }
+    }
 
     const onCancel = () =>
         Alert.alert('Cancel this order?', 'It has not been paid, so nothing is charged and the piece goes back on sale.', [
@@ -135,7 +182,30 @@ export default function OrderDetailScreen({ orderId }: { orderId?: string }) {
                 </View>
             )}
 
-            {/* The drop */}
+            {/* The drop — or, for a multi-item order, every line */}
+            {several ? (
+                <View className="gap-3">
+                    <View className="flex-row items-center justify-between gap-2">
+                        <Text className="font-syne-bold text-base text-[#111827]">{`${units} items · ${lines.length} drops`}</Text>
+                        {order.status !== 'DELIVERED' && (
+                            <View className="rounded border px-[8px] py-[3px]" style={{ backgroundColor: badge.bg, borderColor: badge.border }}>
+                                <Text className="font-syne-bold text-[8px]" style={{ color: badge.text }}>{order.statusLabel.toUpperCase()}</Text>
+                            </View>
+                        )}
+                    </View>
+                    {lines.map((line) => (
+                        <OrderLineCard
+                            key={line.id ?? line.product.id}
+                            line={line}
+                            currency={order.currency}
+                            refunds={refundsOfLine(order, line.id)}
+                            refundLabel={isReturn ? 'Return this item' : 'Cancel & refund this item'}
+                            onRefund={() => openRefund(line.id)}
+                        />
+                    ))}
+                    <Text className="font-syne-bold text-[24px] text-[#111827]">{money(total)}</Text>
+                </View>
+            ) : (
             <View className="gap-3">
                 <View style={{ width: '100%', aspectRatio: 1, borderRadius: 4, overflow: 'hidden', backgroundColor: '#eef2ff' }}>
                     {order.product.imageUrl ? (
@@ -161,7 +231,7 @@ export default function OrderDetailScreen({ orderId }: { orderId?: string }) {
                     <Text className="font-syne text-[12px] text-[#6b7280]">
                         {[order.variantLabel, `Qty ${order.quantity}`].filter(Boolean).join(' · ')}
                     </Text>
-                    <Text className="font-syne-bold text-[24px] text-[#111827]">{money(order.amount)}</Text>
+                    <Text className="font-syne-bold text-[24px] text-[#111827]">{money(total)}</Text>
                     {order.status !== 'DELIVERED' && (
                         <View className="self-start rounded border px-[8px] py-[3px]" style={{ backgroundColor: badge.bg, borderColor: badge.border }}>
                             <Text className="font-syne-bold text-[8px]" style={{ color: badge.text }}>{order.statusLabel.toUpperCase()}</Text>
@@ -169,9 +239,14 @@ export default function OrderDetailScreen({ orderId }: { orderId?: string }) {
                     )}
                 </View>
             </View>
+            )}
+
+            {refundedSoFar && (
+                <Notice tone="amber">{`${money(refundedSoFar)} of ${money(total)} refunded so far.`}</Notice>
+            )}
 
             {/* Points */}
-            {formatRewardPoints((product.data?.rewardPoints ?? 0) * order.quantity) && (
+            {!several && formatRewardPoints((product.data?.rewardPoints ?? 0) * order.quantity) && (
                 <View className="flex-row items-center gap-3 rounded border border-[#ffd470] bg-[#fffaed] p-[14px]">
                     <Star size={20} color="#f5b301" />
                     <View className="gap-[3px]">
@@ -192,11 +267,11 @@ export default function OrderDetailScreen({ orderId }: { orderId?: string }) {
                             {`Eligible until ${formatOrderDate(actions.returnWindowEndsAt)}. Item must meet the return policy.`}
                         </Text>
                     </View>
-                    <ActionButton
-                        label="Start a return"
-                        primary
-                        onPress={() => Alert.alert('Start a return', 'Returns are not connected in the app yet.')}
-                    />
+                    {several ? (
+                        <Text className="font-syne text-[11px] leading-[16px] text-[#6b7280]">Use “Return this item” on the item you want to send back.</Text>
+                    ) : (
+                        <ActionButton label="Start a return" primary onPress={() => openRefund(lines[0]?.id)} />
+                    )}
                 </View>
             )}
 
@@ -204,7 +279,7 @@ export default function OrderDetailScreen({ orderId }: { orderId?: string }) {
             {order.status === 'PENDING_PAYMENT' && (
                 <Notice tone="amber">
                     {payMinutes !== null
-                        ? `Your piece is held for about ${payMinutes} more minute${payMinutes === 1 ? '' : 's'}. Complete payment to keep it.`
+                        ? `Your ${units === 1 ? 'piece is' : `${units} pieces are`} held for about ${payMinutes} more minute${payMinutes === 1 ? '' : 's'}. Complete payment to keep ${units === 1 ? 'it' : 'them'}.`
                         : 'Waiting for payment to be confirmed. If you already paid, this updates by itself in a moment.'}
                 </Notice>
             )}
@@ -215,10 +290,25 @@ export default function OrderDetailScreen({ orderId }: { orderId?: string }) {
             {/* Order summary (Figma). Subtotal and tax are the invoice's; shipping and the card are not on the order. */}
             <GroupedCard>
                 <SectionHeading title="Order summary" />
-                {invoice.data && <Row label="Item subtotal" value={money(invoice.data.subtotal)} />}
-                {invoice.data && <Row label="Tax" value={money(invoice.data.taxAmount)} />}
+                {order.totals ? (
+                    <>
+                        {/* Prices include tax; delivery is added on top and is not taxed. */}
+                        <Row label={`Items · ${units} (tax included)`} value={money(order.totals.subtotal)} />
+                        {Number(order.totals.taxAmount) > 0 && <Row label="Includes tax" value={money(order.totals.taxAmount)} />}
+                        {Number(order.totals.shippingAmount) > 0 && <Row label="Delivery" value={money(order.totals.shippingAmount)} />}
+                        {Number(order.totals.discountAmount) > 0 && <Row label="Discount" value={`− ${money(order.totals.discountAmount)}`} />}
+                    </>
+                ) : (
+                    <>
+                        {invoice.data && <Row label="Item subtotal" value={money(invoice.data.subtotal)} />}
+                        {invoice.data && <Row label="Tax" value={money(invoice.data.taxAmount)} />}
+                    </>
+                )}
                 <Divider />
-                <Row label={order.payment.status === 'PAID' || order.status === 'DELIVERED' ? 'Total paid' : 'Total'} value={money(order.amount)} bold />
+                <Row label={order.payment.status === 'PAID' || order.status === 'DELIVERED' ? 'Total paid' : 'Total'} value={money(total)} bold />
+                {order.totals && Number(order.totals.refundedAmount) > 0 && (
+                    <Row label="Refunded" value={money(order.totals.refundedAmount)} />
+                )}
                 <Row label="Placed" value={formatOrderDateTime(order.placedAt)} />
             </GroupedCard>
 
@@ -226,8 +316,15 @@ export default function OrderDetailScreen({ orderId }: { orderId?: string }) {
 
             {/* The numbered piece */}
             <GroupedCard>
-                <SectionHeading title="Your piece" />
-                {order.unit ? (
+                <SectionHeading title={units > 1 ? 'Your pieces' : 'Your piece'} />
+                {units > 1 && (
+                    <Text className="font-syne text-xs leading-[18px] text-[#6b7280]">
+                        {`Each of your ${units} items is its own numbered piece with its own NFC tag. Tap each tag to claim that piece.`}
+                    </Text>
+                )}
+                {order.unit && units > 1 ? (
+                    <Row label="First piece" value={`#${order.unit.serialNumber} · ${order.unit.claimed ? 'claimed' : 'not claimed yet'}`} />
+                ) : order.unit ? (
                     <>
                         <Row label="Serial" value={`#${order.unit.serialNumber}`} bold />
                         <Row label="Code" value={order.unit.skuCode} />
@@ -264,7 +361,11 @@ export default function OrderDetailScreen({ orderId }: { orderId?: string }) {
                 <View className="gap-3">
                     <SectionHeading title={order.refunds.length === 1 ? 'Refund' : 'Refunds'} />
                     {order.refunds.map((refund) => (
-                        <RefundCard key={refund.id} refund={refund} />
+                        <RefundCard
+                            key={refund.id}
+                            refund={refund}
+                            itemName={several ? lines.find((l) => l.id === refund.orderLineId)?.product.name : undefined}
+                        />
                     ))}
                 </View>
             )}
@@ -273,9 +374,10 @@ export default function OrderDetailScreen({ orderId }: { orderId?: string }) {
             <View className="gap-3">
                 {actions.canResumePayment && (
                     <ActionButton
-                        label="Complete payment"
+                        label={resuming ? 'Opening payment…' : `Complete payment · ${money(total)}`}
                         primary
-                        onPress={() => Alert.alert('Complete payment', 'Payments are not connected in the app yet.')}
+                        disabled={resuming}
+                        onPress={onCompletePayment}
                     />
                 )}
                 {actions.canTrack && (
@@ -301,13 +403,13 @@ export default function OrderDetailScreen({ orderId }: { orderId?: string }) {
                         </View>
                     )
                 )}
-                {actions.canRequestRefund && (
+                {actions.canRequestRefund && !several && (
                     <ActionButton
-                        label={order.status === 'SHIPPED' || order.status === 'DELIVERED' ? 'Request a refund' : 'Cancel & refund'}
-                        onPress={() => Alert.alert('Request a refund', 'Refunds are not connected in the app yet.')}
+                        label={isReturn ? 'Request a refund' : 'Cancel & refund'}
+                        onPress={() => openRefund(lines[0]?.id)}
                     />
                 )}
-                {!actions.canRequestRefund && actions.refundBlockedReason && order.status !== 'PENDING_PAYMENT' && order.status !== 'CANCELLED' && (
+                {!several && !actions.canRequestRefund && actions.refundBlockedReason && order.status !== 'PENDING_PAYMENT' && order.status !== 'CANCELLED' && (
                     <Text className="font-syne text-[11px] leading-[16px] text-[#6b7280]">
                         {refundBlockedText(actions.refundBlockedReason)}
                     </Text>
@@ -402,10 +504,15 @@ function AddressCard({ title, address }: { title: string; address: BuyerAddress 
     )
 }
 
-function RefundCard({ refund }: { refund: BuyerOrderRefund }) {
+function RefundCard({ refund, itemName }: { refund: BuyerOrderRefund; itemName?: string }) {
     const badge = refundBadge(refund.status)
     return (
         <GroupedCard>
+            {itemName && (
+                <Text className="font-syne-bold text-xs text-[#111827]">
+                    {`${itemName}${refund.quantity ? ` · ${refund.quantity} unit${refund.quantity === 1 ? '' : 's'}` : ''}`}
+                </Text>
+            )}
             <View className="flex-row items-center justify-between gap-2">
                 <View className="rounded px-[8px] py-[3px]" style={{ backgroundColor: badge.bg }}>
                     <Text className="font-syne-bold text-[9px]" style={{ color: badge.text }}>{refund.statusLabel.toUpperCase()}</Text>
@@ -434,6 +541,64 @@ function RefundCard({ refund }: { refund: BuyerOrderRefund }) {
                 <Text className="font-syne-semibold text-[11px] leading-[16px] text-[#dc2626]">
                     The refund didn’t go through. Support will contact you.
                 </Text>
+            )}
+        </GroupedCard>
+    )
+}
+
+/** One line of a multi-item order: the drop, its amounts, its refund state and its own refund button. */
+function OrderLineCard({
+    line,
+    currency,
+    refunds,
+    refundLabel,
+    onRefund,
+}: {
+    line: OrderLineView
+    currency: string
+    refunds: BuyerOrderRefund[]
+    refundLabel: string
+    onRefund: () => void
+}) {
+    const money = (amount: string) => formatMoney(amount, currency)
+    const open = refunds.find((r) => r.status === 'REQUESTED' || r.status === 'AWAITING_RETURN' || r.status === 'APPROVED')
+    const refunded = line.refundedAmount != null && Number(line.refundedAmount) > 0 ? line.refundedAmount : null
+    const amounts = [
+        line.quantity > 1 ? `${money(line.unitPrice)} each` : null,
+        line.taxAmount && Number(line.taxAmount) > 0 ? `incl. tax ${money(line.taxAmount)}` : null,
+        line.shippingAmount && Number(line.shippingAmount) > 0 ? `+ ${money(line.shippingAmount)} delivery` : null,
+    ].filter(Boolean)
+    return (
+        <GroupedCard>
+            <View className="flex-row items-center gap-3">
+                <View style={{ width: 64, height: 64, borderRadius: 4, overflow: 'hidden', backgroundColor: '#eef2ff' }}>
+                    {line.product.imageUrl ? (
+                        <Image source={{ uri: line.product.imageUrl }} resizeMode="cover" style={{ width: '100%', height: '100%' }} />
+                    ) : null}
+                </View>
+                <View className="flex-1 gap-[3px]">
+                    <Text numberOfLines={2} className="font-syne-bold text-[13px] text-[#111827]">{line.product.name}</Text>
+                    {line.product.artistName && <Text className="font-syne text-[11px] text-[#2563eb]">{line.product.artistName}</Text>}
+                    <Text className="font-syne text-[11px] text-[#6b7280]">{[line.variantLabel, `Qty ${line.quantity}`].filter(Boolean).join(' · ')}</Text>
+                </View>
+                <Text className="font-syne-bold text-[13px] text-[#111827]">{money(line.lineTotal)}</Text>
+            </View>
+            {amounts.length > 0 && <Text className="font-syne text-[10px] text-[#6b7280]">{amounts.join(' · ')}</Text>}
+            {refunded && <Text className="font-syne-semibold text-[11px] text-[#16a34a]">{`${money(refunded)} refunded`}</Text>}
+            {open && (
+                <View className="self-start rounded px-[8px] py-[3px]" style={{ backgroundColor: refundBadge(open.status).bg }}>
+                    <Text className="font-syne-bold text-[9px]" style={{ color: refundBadge(open.status).text }}>{open.statusLabel.toUpperCase()}</Text>
+                </View>
+            )}
+            {line.canRequestRefund ? (
+                <TouchableOpacity accessibilityRole="button" hitSlop={8} onPress={onRefund} className="self-start">
+                    <Text className="font-syne-bold text-xs text-[#2563eb]">{refundLabel}</Text>
+                </TouchableOpacity>
+            ) : (
+                line.refundBlockedReason &&
+                !open && (
+                    <Text className="font-syne text-[11px] leading-[16px] text-[#6b7280]">{refundBlockedText(line.refundBlockedReason)}</Text>
+                )
             )}
         </GroupedCard>
     )

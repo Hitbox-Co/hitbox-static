@@ -1,0 +1,90 @@
+import {
+    CheckoutQuote,
+    CheckoutQuoteLine,
+    CheckoutQuoteTotals,
+    QuoteAvailability,
+} from '@/features/payments/types/payments'
+
+/** A quote read the same way whichever server answered. Money stays a decimal string. */
+export interface BasketQuote {
+    marketId: string
+    currency: string
+    /** One per basket line, in the order sent. */
+    lines: CheckoutQuoteLine[]
+    totals: CheckoutQuoteTotals
+    /** The worst line's: IN_STOCK only when every line is. */
+    availability: QuoteAvailability
+    billingAddressRequired: boolean
+    /** True when the server sent `lines` / `totals` (a multi-item server). */
+    perLine: boolean
+}
+
+const money = (n: number) => n.toFixed(2)
+
+/**
+ * `POST /checkout/quote` → one shape. A multi-item server sends `lines[]` and
+ * `totals`; an older one only the top-level fields, which describe one unit of
+ * one line — turned here into a single line, so the screens need no second path.
+ *
+ * Note the two meanings of "subtotal": the top-level `subtotal` is the price
+ * WITHOUT tax (old field), `lines[].lineSubtotal` and `totals.subtotal` are
+ * tax-inclusive. Prices include tax; shipping is added on top and is untaxed.
+ */
+export function normalizeQuote(quote: CheckoutQuote): BasketQuote {
+    if (quote.lines?.length && quote.totals) {
+        const worst: QuoteAvailability = quote.lines.every((l) => l.availability === 'IN_STOCK')
+            ? 'IN_STOCK'
+            : quote.lines.some((l) => l.availability === 'NOT_ON_SALE')
+                ? 'NOT_ON_SALE'
+                : 'SOLD_OUT'
+        return {
+            marketId: quote.marketId,
+            currency: quote.currency,
+            lines: quote.lines,
+            totals: quote.totals,
+            availability: worst,
+            billingAddressRequired: quote.billingAddressRequired,
+            perLine: true,
+        }
+    }
+
+    const shipping = Number(quote.shippingAmount) || 0
+    const line: CheckoutQuoteLine = {
+        productId: quote.productId,
+        variantId: quote.variantId,
+        quantity: 1,
+        unitPrice: quote.unitPrice,
+        lineSubtotal: quote.unitPrice,
+        taxType: quote.taxType,
+        taxRate: quote.taxRate,
+        taxAmount: quote.taxAmount,
+        shippingAmount: quote.shippingAmount,
+        lineTotal: quote.totalAmount,
+        availability: quote.availability,
+        unavailableReason: quote.unavailableReason,
+    }
+    return {
+        marketId: quote.marketId,
+        currency: quote.currency,
+        lines: [line],
+        totals: {
+            subtotal: money((Number(quote.totalAmount) || 0) - shipping),
+            taxAmount: quote.taxAmount,
+            shippingAmount: quote.shippingAmount,
+            discountAmount: '0.00',
+            totalAmount: quote.totalAmount,
+        },
+        availability: quote.availability,
+        billingAddressRequired: quote.billingAddressRequired,
+        perLine: false,
+    }
+}
+
+/** The quote line for a basket line (same drop and variant), if the server priced it. */
+export function quoteLineFor(
+    quote: BasketQuote | undefined,
+    productId: string,
+    variantId: string | null,
+): CheckoutQuoteLine | undefined {
+    return quote?.lines.find((l) => l.productId === productId && (l.variantId ?? null) === (variantId ?? null))
+}

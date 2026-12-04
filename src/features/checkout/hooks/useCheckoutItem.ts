@@ -1,44 +1,64 @@
-import { useProduct } from '@/features/products/api/getProduct'
-import { CheckoutItem, OrderTotals } from '../types/checkout'
-import { useCheckoutState } from '../store/checkoutStore'
-import { computeTotals } from '../utils/money'
+import { useQueries } from '@tanstack/react-query'
+
+import { NameOf } from '@/features/payments/api/errors'
+import { productDetailQuery } from '@/features/products/api/getProduct'
+import { useApi } from '@/lib/api'
+import { CheckoutLine, useCheckoutState } from '../store/checkoutStore'
+import { CheckoutItem } from '../types/checkout'
 
 /**
- * The drop in the cart, read from the real product (`GET /products/:id`) so the
- * name, artwork, price and rarity are live — only the surrounding checkout
- * (address, payment, tax, delivery) is mock for now.
+ * The drops being checked out, one `CheckoutItem` per basket line, read from the
+ * real products (`GET /products/:id`) so the name, artwork and rarity are live.
+ * Money is never taken from here: the quote is the price.
  */
-export function useCheckoutItem() {
-    const { productId, quantity, variantLabel } = useCheckoutState()
-    const { data: product, isLoading, isError, refetch } = useProduct(productId ?? undefined)
+export function useCheckoutItems() {
+    const { lines } = useCheckoutState()
+    const api = useApi()
+    const queries = useQueries({ queries: lines.map((l) => productDetailQuery(api, l.productId)) })
 
-    const unitPriceUsd = product?.priceInDollars != null ? Number(product.priceInDollars) : NaN
+    const items: CheckoutItem[] = []
+    let notForSale = false
+    lines.forEach((line: CheckoutLine, i) => {
+        const product = queries[i]?.data
+        if (!product) return
+        const unitPriceUsd = product.priceInDollars != null ? Number(product.priceInDollars) : NaN
+        if (!Number.isFinite(unitPriceUsd)) {
+            notForSale = true
+            return
+        }
+        items.push({
+            productId: product.id,
+            name: product.name,
+            imageUrl: product.images[0]?.url ?? null,
+            creator: product.artistName ?? product.collection?.artist.name ?? product.collection?.name ?? null,
+            unitPriceUsd,
+            rarity: product.rarity,
+            rewardPoints: product.rewardPoints,
+            quantity: line.quantity,
+            variantLabel: line.variantLabel,
+            variantId: line.variantId,
+        })
+    })
 
-    const item: CheckoutItem | null =
-        product && Number.isFinite(unitPriceUsd)
-            ? {
-                productId: product.id,
-                name: product.name,
-                imageUrl: product.images[0]?.url ?? null,
-                creator: product.artistName ?? product.collection?.artist.name ?? product.collection?.name ?? null,
-                unitPriceUsd,
-                rarity: product.rarity,
-                rewardPoints: product.rewardPoints,
-                quantity,
-                variantLabel,
-            }
-            : null
+    const isLoading = queries.some((q) => q.isLoading)
+    const isError = queries.some((q) => q.isError)
+    const complete = lines.length > 0 && items.length === lines.length
 
-    const totals: OrderTotals | null = item ? computeTotals(item.unitPriceUsd, item.quantity) : null
+    // For error messages that name the item ("“Cobalt Mind” is sold out").
+    const names = new Map(queries.map((q) => [q.data?.id, q.data?.name]))
+    const nameOf: NameOf = (productId) => names.get(productId) ?? undefined
 
     return {
-        productId,
-        item,
-        totals,
-        isLoading: !!productId && isLoading,
-        isError: !!productId && isError,
+        lines,
+        /** Every line's item, in basket order — or empty until all have loaded. */
+        items: complete ? items : [],
+        /** The first line's item, for the single-drop parts of the screens. */
+        item: complete ? items[0] : null,
+        isLoading: lines.length > 0 && isLoading,
+        isError: lines.length > 0 && isError,
         /** A product loaded but has no price, so it cannot be bought. */
-        notForSale: !!product && !item,
-        refetch,
+        notForSale,
+        nameOf,
+        refetch: () => queries.forEach((q) => q.isError && q.refetch()),
     }
 }

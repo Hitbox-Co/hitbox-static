@@ -8,14 +8,14 @@ import {
     Divider,
     GroupedCard,
     NothingToCheckout,
-    OrderItemRow,
     PageIntro,
     PrimaryAction,
     SecondaryLink,
     SectionHeading,
     TotalRow,
 } from '../components/CheckoutParts'
-import { useCheckoutItem } from '../hooks/useCheckoutItem'
+import { BasketItems } from '../components/BasketItems'
+import { useCheckoutItems } from '../hooks/useCheckoutItem'
 import { formatMoney } from '../utils/money'
 import { useCheckoutPlan } from '../hooks/useCheckoutQuote'
 
@@ -27,10 +27,10 @@ import { useCheckoutPlan } from '../hooks/useCheckoutQuote'
  */
 export default function PaymentFailedScreen() {
     const { message } = useLocalSearchParams<{ orderId?: string; message?: string }>()
-    const { item, isLoading, isError, notForSale, refetch } = useCheckoutItem()
-    const { quote } = useCheckoutPlan()
+    const { items, isLoading, isError, notForSale, refetch } = useCheckoutItems()
+    const { basket } = useCheckoutPlan()
 
-    if (!item) {
+    if (items.length === 0) {
         return (
             <CheckoutShell>
                 <PageIntro title="Payment unsuccessful" />
@@ -44,7 +44,7 @@ export default function PaymentFailedScreen() {
             footer={
                 <>
                     <PrimaryAction
-                        label={quote ? `Try again · ${formatMoney(quote.totalAmount, quote.currency)}` : 'Try again'}
+                        label={basket ? `Try again · ${formatMoney(basket.totals.totalAmount, basket.currency)}` : 'Try again'}
                         onPress={() => router.replace('/checkout/review' as never)}
                     />
                     <SecondaryLink label="View my orders" onPress={() => router.replace('/orders' as never)} />
@@ -65,9 +65,9 @@ export default function PaymentFailedScreen() {
 
             <GroupedCard className="gap-[14px]">
                 <SectionHeading title="Your checkout" />
-                <OrderItemRow item={item} price={quote ? formatMoney(quote.unitPrice, quote.currency) : undefined} />
+                <BasketItems items={items} basket={basket} />
                 <Divider />
-                {quote && <TotalRow label={`Amount to pay · ${quote.currency}`} value={formatMoney(quote.totalAmount, quote.currency)} />}
+                {basket && <TotalRow label={`Amount to pay · ${basket.currency}`} value={formatMoney(basket.totals.totalAmount, basket.currency)} />}
             </GroupedCard>
 
             <Text className="font-syne text-[11px] leading-[16px] text-[#6b7280]">

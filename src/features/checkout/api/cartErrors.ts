@@ -39,6 +39,8 @@ export function cartErrorMessage(err: unknown): string {
             return 'Your cart is full (50 items). Remove something to add more.'
         case 'ORDERS_CART_ITEM_NOT_FOUND':
             return 'That item is no longer in your cart.'
+        case 'VALIDATION_ERROR':
+            return 'You can buy 1 to 5 of each drop.'
         default:
             return describeApiError(err)
     }
