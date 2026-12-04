@@ -28,6 +28,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useProduct } from "@/features/products/api/getProduct";
+import { useSuggestedProducts } from "@/features/products/api/getSuggestedProducts";
 import {
   formatCategory,
   formatDate,
@@ -46,6 +47,7 @@ import { checkoutActions } from "@/features/checkout/store/checkoutStore";
 import { ProductRarity } from "../types/product";
 import RewardTeaserCard from "@/features/rewards/components/RewardTeaserCard";
 import CollectedDropButton from "@/features/rewards/components/CollectedDropButton";
+import SuggestedProducts from "../components/SuggestedProducts";
 import VariantPicker from "../components/VariantPicker";
 import { RARITY_STYLES } from "../utils/rarity";
 
@@ -67,6 +69,7 @@ export default function TourScreen({ tourId }: TourScreenProps) {
   const productId = Array.isArray(tourId) ? tourId[0] : tourId;
   // Cards are lightweight — this screen owns the full-detail fetch
   const { data: product, isLoading, isError, error, refetch } = useProduct(productId);
+  const suggestions = useSuggestedProducts(product);
   const isFocused = useIsFocused();
   const { width } = useWindowDimensions();
 
@@ -515,6 +518,8 @@ export default function TourScreen({ tourId }: TourScreenProps) {
                   </TouchableOpacity>
                 )}
               </View>
+
+              <SuggestedProducts items={suggestions.items} />
             </View>
           </View>
         </ScrollView>
