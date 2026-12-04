@@ -239,11 +239,11 @@ export default function DiscoverScreen() {
                                 </View>
                             )}
 
-                            {/* MEET THE CREATORS — artists, most drops first */}
+                            {/* FEATURED ARTISTS — artists, most drops first */}
                             {creators.length > 0 && (
                                 <View className="gap-[14px]">
                                     <SectionHeading
-                                        title="Meet the creators"
+                                        title="Featured artists"
                                         actionLabel="Explore"
                                         onViewAll={() => router.push("/(tabs)/discover/creators" as never)}
                                     />
