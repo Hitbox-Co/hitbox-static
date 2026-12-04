@@ -30,11 +30,14 @@ export function CheckoutShell({
     children,
     footer,
     showBag = true,
+    headerRight,
 }: {
     children: React.ReactNode
     footer?: React.ReactNode
     /** The bag opens the cart; the cart itself hides it. */
     showBag?: boolean
+    /** Replaces the bag in the top-right corner (the cart puts the wishlist heart there). */
+    headerRight?: React.ReactNode
 }) {
     const isFocused = useIsFocused()
     return (
@@ -58,7 +61,7 @@ export function CheckoutShell({
                     />
                     <Text className="font-orbitron text-[15px] text-black">HitBox</Text>
                 </View>
-                {showBag ? <CartBagButton /> : <View className="size-9" />}
+                {headerRight ?? (showBag ? <CartBagButton /> : <View className="size-9" />)}
             </View>
 
             <ScrollView

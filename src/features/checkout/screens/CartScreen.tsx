@@ -23,6 +23,7 @@ import {
     SectionHeading,
     TotalRow,
 } from '../components/CheckoutParts'
+import { WishlistHeaderButton } from '@/features/wishlist/components/WishlistHeaderButton'
 import { checkoutActions } from '../store/checkoutStore'
 import { CartItemView } from '../types/checkout'
 import PriceText from '@/features/market/components/PriceText'
@@ -50,7 +51,7 @@ export default function CartScreen() {
     // Signed out: the cart belongs to an account.
     if (isLoaded && !isSignedIn) {
         return (
-            <CheckoutShell showBag={false}>
+            <CheckoutShell showBag={false} headerRight={<WishlistHeaderButton />}>
                 <PageIntro title="Your cart" subtitle="Sign in to see what you've added." />
                 <View className="mt-10 items-center gap-3 px-6">
                     <ShoppingBag size={36} color="#9ca3af" />
@@ -74,7 +75,7 @@ export default function CartScreen() {
 
     if (cart.isLoading || !isLoaded) {
         return (
-            <CheckoutShell showBag={false}>
+            <CheckoutShell showBag={false} headerRight={<WishlistHeaderButton />}>
                 <PageIntro title="Your cart" />
                 <View className="mt-24 items-center">
                     <ActivityIndicator size="large" color="#2563eb" />
@@ -85,7 +86,7 @@ export default function CartScreen() {
 
     if (cart.isError || !cart.data) {
         return (
-            <CheckoutShell showBag={false}>
+            <CheckoutShell showBag={false} headerRight={<WishlistHeaderButton />}>
                 <PageIntro title="Your cart" />
                 <View className="mt-16 items-center gap-3 px-6">
                     <Text className="text-center font-syne text-sm leading-5 text-[#6b7280]">
@@ -103,7 +104,7 @@ export default function CartScreen() {
 
     if (items.length === 0) {
         return (
-            <CheckoutShell showBag={false}>
+            <CheckoutShell showBag={false} headerRight={<WishlistHeaderButton />}>
                 <PageIntro title="Your cart" subtitle="One more piece of your universe." />
                 <View className="mt-16 items-center gap-3 px-6">
                     <ShoppingBag size={36} color="#9ca3af" />
@@ -159,6 +160,7 @@ export default function CartScreen() {
     return (
         <CheckoutShell
             showBag={false}
+            headerRight={<WishlistHeaderButton />}
             footer={
                 <>
                     <View className="w-full">
