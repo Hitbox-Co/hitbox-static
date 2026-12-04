@@ -27,6 +27,8 @@ import {
 import { PortalHost } from '@rn-primitives/portal';
 import { useSyncMarket } from '@/features/market/hooks/useSyncMarket';
 import AccountStateWatcher from '@/features/auth/components/AccountStateWatcher';
+import { LaunchAnimation } from '@/features/launch/components/LaunchAnimation';
+import { useLaunchIntro } from '@/features/launch/hooks/useLaunchIntro';
 import { takeOnboarding } from '@/lib/onboarding-gate';
 import { retryDelayAuthAware } from '@/lib/queries';
 import '../global.css';
@@ -113,15 +115,17 @@ function RootNavigator() {
 
   // Wait for Clerk to restore the session before evaluating route guards,
   // otherwise signed-in users get bounced to public routes on cold start.
-  if (!isLoaded || !currencyReady || !(fontsLoaded || fontError)) {
-    return (
-      <View className="flex-1 items-center justify-center bg-[#f6f9fc]">
-        <ActivityIndicator size="large" color="#2563eb" />
-      </View>
-    );
-  }
+  const appReady = isLoaded && currencyReady && !!(fontsLoaded || fontError);
+
+  // The launch intro plays over this wait (it starts as a copy of the native
+  // splash) and fades out once both it and the app are ready, so the first
+  // screen is already painted underneath. It keeps one position in the tree
+  // whatever `appReady` is, so mounting the navigator never restarts it.
+  const intro = useLaunchIntro();
 
   return (
+    <>
+    {appReady ? (
     <>
     <Stack
       initialRouteName="index"
@@ -159,6 +163,18 @@ function RootNavigator() {
     </Stack>
     {/* Reacts to suspended / deleted / invalid-session answers from the API. */}
     {isSignedIn && <AccountStateWatcher />}
+    </>
+    ) : intro.visible ? null : (
+      <View className="flex-1 items-center justify-center bg-[#f6f9fc]">
+        <ActivityIndicator size="large" color="#2563eb" />
+      </View>
+    )}
+    {intro.visible && (
+      <LaunchAnimation
+        ready={appReady}
+        onFinish={intro.finish}
+      />
+    )}
     </>
   );
 }
