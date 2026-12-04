@@ -466,7 +466,6 @@ export default function TourScreen({ tourId }: TourScreenProps) {
                   <DetailRow label="Item Code" value={product.productCode} />
                   {product.collection && <DetailRow label="Collection" value={product.collection.name} />}
                   {released && <DetailRow label="Released" value={released} />}
-                  {product.purchaseLimit != null && <DetailRow label="Limit" value={`${product.purchaseLimit} per buyer`} />}
                   {product.isAgeSpecific && product.minimumAge != null && (
                     <DetailRow label="Age" value={`${product.minimumAge}+`} />
                   )}
