@@ -12,7 +12,7 @@ import {
   ShoppingBag,
   Star,
 } from "lucide-react-native";
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -39,6 +39,9 @@ import {
 } from "@/features/products/utils/format";
 import { shareProduct } from "@/features/products/utils/share";
 import { ApiRequestError } from "@/lib/api";
+import { describeApiError } from "@/lib/api-errors";
+import { useToggleWishlist } from "@/features/discover/api/toggleWishlist";
+import { useIsWishlisted } from "@/features/wishlist/api/wishlist";
 import SignInPopup from "@/components/auth/SignInPopup";
 import { cartErrorMessage } from "@/features/checkout/api/cartErrors";
 import { useAddToCart } from "@/features/checkout/api/cartMutations";
@@ -74,7 +77,15 @@ export default function TourScreen({ tourId }: TourScreenProps) {
   const { width } = useWindowDimensions();
 
   const [imageIndex, setImageIndex] = useState(0);
-  const [saved, setSaved] = useState(false);
+  // The heart: the server's answer (GET /wishlist), overridden by the buyer's tap
+  // until the refetch after POST / DELETE /wishlist brings the same answer back.
+  const isWishlisted = useIsWishlisted(productId);
+  const toggleWishlist = useToggleWishlist();
+  const [pendingSaved, setPendingSaved] = useState<boolean | null>(null);
+  const saved = pendingSaved ?? isWishlisted === true;
+  useEffect(() => {
+    if (pendingSaved !== null && isWishlisted === pendingSaved) setPendingSaved(null);
+  }, [isWishlisted, pendingSaved]);
 
   const isNotFound =
     error instanceof ApiRequestError && error.error.code === "PRODUCTS_NOT_FOUND";
@@ -84,7 +95,7 @@ export default function TourScreen({ tourId }: TourScreenProps) {
   const [variantId, setVariantId] = useState<string | null>(null);
   const [askSignIn, setAskSignIn] = useState(false);
   // What the buyer was doing when sign-in interrupted them, to resume afterwards.
-  const pendingAction = useRef<"cart" | "buy" | null>(null);
+  const pendingAction = useRef<"cart" | "buy" | "save" | null>(null);
 
   const variants = (product?.variants ?? []).filter((v) => v.isActive);
   const chosenVariant = variants.find((v) => v.id === variantId) ?? null;
@@ -132,6 +143,30 @@ export default function TourScreen({ tourId }: TourScreenProps) {
   };
   const buyNow = () => {
     if (canProceed("buy")) doBuyNow();
+  };
+
+  /** Heart on/off — the same wishlist the Discover and Marketplace hearts use. */
+  const doToggleSaved = () => {
+    if (!product) return;
+    const next = !saved;
+    setPendingSaved(next);
+    toggleWishlist.mutate(
+      { productId: product.id, wishlisted: next },
+      {
+        onError: (err) => {
+          setPendingSaved(null);
+          Alert.alert("Couldn't update your wishlist", describeApiError(err));
+        },
+      },
+    );
+  };
+  const toggleSaved = () => {
+    if (!isSignedIn) {
+      pendingAction.current = "save";
+      setAskSignIn(true);
+      return;
+    }
+    doToggleSaved();
   };
 
   /** Opens the OS share sheet. */
@@ -272,9 +307,9 @@ export default function TourScreen({ tourId }: TourScreenProps) {
                 <View className="absolute right-[11px] top-[11px] flex-row items-center gap-3">
                   <TouchableOpacity
                     accessibilityRole="button"
-                    accessibilityLabel={saved ? "Remove from saved" : "Save"}
+                    accessibilityLabel={saved ? "Remove from wishlist" : "Add to wishlist"}
                     hitSlop={8}
-                    onPress={() => setSaved((v) => !v)}
+                    onPress={toggleSaved}
                   >
                     <Heart
                       size={16}
@@ -529,12 +564,13 @@ export default function TourScreen({ tourId }: TourScreenProps) {
         open={askSignIn}
         onOpenChange={setAskSignIn}
         title="Sign in to continue"
-        description="Sign in to add this drop to your cart or buy it."
+        description="Sign in to save this drop, add it to your cart or buy it."
         onSignedIn={() => {
           const action = pendingAction.current;
           pendingAction.current = null;
           if (action === "cart") doAddToCart();
           else if (action === "buy") doBuyNow();
+          else if (action === "save") doToggleSaved();
         }}
       />
     </SafeAreaView>

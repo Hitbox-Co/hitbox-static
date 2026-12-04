@@ -14,6 +14,8 @@ export const WISHLIST_ROUTES = {
 export const wishlistKeys = {
     all: ['wishlist'] as const,
     list: (limit: number) => ['wishlist', 'list', limit] as const,
+    /** Whether one drop is saved — under `all`, so every heart toggle refreshes it. */
+    contains: (productId: string) => ['wishlist', 'contains', productId] as const,
 }
 
 export function buildWishlistPath(page: number, limit: number) {
