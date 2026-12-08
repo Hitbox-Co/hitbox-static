@@ -74,11 +74,22 @@ describe('normalizeQuote with a discount', () => {
 })
 
 describe('discountLabel / hasAmount', () => {
-  it('names the code, or the automatic offer', () => {
+  it('names a typed code, never an automatic campaign key', () => {
     expect(discountLabel(discounted.discount)).toBe('Discount · SPRING10')
+    // NEWYEAR2027 is a campaign name, not a code: showing it made buyers type it in.
     expect(
-      discountLabel({ couponCode: null, applied: [{ campaignKey: 'WELCOME', couponCode: null, type: 'FIXED', amount: '50.00' }], totalAmount: '50.00' }),
-    ).toBe('Discount · WELCOME')
+      discountLabel({ couponCode: null, applied: [{ campaignKey: 'NEWYEAR2027', couponCode: null, type: 'FIXED', amount: '200.00' }], totalAmount: '200.00' }),
+    ).toBe('Offer applied')
+    expect(
+      discountLabel({
+        couponCode: 'SPRING10',
+        applied: [
+          { campaignKey: 'spring', couponCode: 'SPRING10', type: 'PERCENTAGE', amount: '100.00' },
+          { campaignKey: 'NEWYEAR2027', couponCode: null, type: 'FIXED', amount: '200.00' },
+        ],
+        totalAmount: '300.00',
+      }),
+    ).toBe('Discount · SPRING10 + offer')
     expect(discountLabel({ couponCode: null, applied: [], totalAmount: '0.00' })).toBe('Offer applied')
   })
 

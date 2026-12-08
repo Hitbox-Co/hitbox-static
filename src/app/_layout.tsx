@@ -27,6 +27,7 @@ import {
 import { PortalHost } from '@rn-primitives/portal';
 import { useSyncMarket } from '@/features/market/hooks/useSyncMarket';
 import AccountStateWatcher from '@/features/auth/components/AccountStateWatcher';
+import { BiometricLockGate } from '@/features/security/components/BiometricLockGate';
 import { LaunchAnimation } from '@/features/launch/components/LaunchAnimation';
 import { useLaunchIntro } from '@/features/launch/hooks/useLaunchIntro';
 import { takeOnboarding } from '@/lib/onboarding-gate';
@@ -169,6 +170,9 @@ function RootNavigator() {
         <ActivityIndicator size="large" color="#2563eb" />
       </View>
     )}
+    {/* Biometric lock (Settings → Security): covers the app until the buyer is
+        recognised. Under the launch intro, which plays first; it prompts once the intro is gone. */}
+    <BiometricLockGate active={!!isSignedIn} ready={appReady && !intro.visible} />
     {intro.visible && (
       <LaunchAnimation
         ready={appReady}

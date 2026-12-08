@@ -3,10 +3,11 @@ import { MotiView } from 'moti';
 import React, { useState } from 'react';
 import { Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
+import { BiometricLockSetting } from '@/features/security/components/BiometricLockSetting';
+
 export default function SecuritySection({ triggerSuccess }: { triggerSuccess: (msg: string) => void }) {
     const [showPass, setShowPass] = useState({ current: false, new: false, confirm: false });
     const [is2FAEnabled, setIs2FAEnabled] = useState(true);
-    const [isBiometricsEnabled, setIsBiometricsEnabled] = useState(false);
 
     // Form states - Security
     const [currentPassword, setCurrentPassword] = useState('');
@@ -125,19 +126,8 @@ export default function SecuritySection({ triggerSuccess }: { triggerSuccess: (m
                     />
                 </View>
 
-                {/* Biometrics Toggle */}
-                <View className="flex-row items-center justify-between p-4">
-                    <View className="flex-1 pr-4">
-                        <Text className="font-syne-bold text-[14px] text-[#111827]">Face ID / Biometric Lock</Text>
-                        <Text className="font-syne text-[12px] text-[#6b7280]">Require biometrics to access app options</Text>
-                    </View>
-                    <Switch
-                        value={isBiometricsEnabled}
-                        onValueChange={setIsBiometricsEnabled}
-                        trackColor={{ false: "#dbeafe", true: "#2563eb" }}
-                        thumbColor={isBiometricsEnabled ? "#ffffff" : "#ffffff"}
-                    />
-                </View>
+                {/* Biometric lock: Face / Fingerprint on Android, Face ID on iPhone. Saved on this phone. */}
+                <BiometricLockSetting />
             </View>
         </MotiView>
     )

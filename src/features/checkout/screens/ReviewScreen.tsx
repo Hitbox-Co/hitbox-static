@@ -81,7 +81,8 @@ export default function ReviewScreen() {
     const points = items.some((i) => i.rewardPoints != null) ? formatRewardPoints(pointsTotal) : null
     const unitCount = lines.reduce((n, l) => n + l.quantity, 0)
 
-    const ready = !!quote && !!address && quote.availability === 'IN_STOCK'
+    // `quote` keeps the last good answer when a re-quote fails: never pay against that.
+    const ready = !!quote && !!address && quote.availability === 'IN_STOCK' && !quoteError
 
     const onPay = async () => {
         if (paying || !quote || !address) return
@@ -152,7 +153,8 @@ export default function ReviewScreen() {
                     <PrimaryAction
                         label={paying ? 'Starting payment…' : basket ? `Pay ${formatMoney(basket.totals.totalAmount, basket.currency)}` : 'Pay'}
                         onPress={onPay}
-                        disabled={paying || !ready || !!regionBlocked || !!couponFailure}
+                        // After a refusal at Pay the buyer may also simply try again (a held use can come back).
+                        disabled={paying || !ready || !!regionBlocked}
                     />
                 </>
             }

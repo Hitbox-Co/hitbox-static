@@ -4,6 +4,7 @@ import React from 'react'
 import { Text, View } from 'react-native'
 
 import {
+    AmountRow,
     CheckoutProgress,
     CheckoutShell,
     Divider,
@@ -18,6 +19,7 @@ import { BasketItems } from '../components/BasketItems'
 import { Radio } from '../components/Radio'
 import { useCheckoutItems } from '../hooks/useCheckoutItem'
 import { formatMoney } from '../utils/money'
+import { discountLabel, hasAmount } from '../utils/quote'
 import { useCheckoutPlan } from '../hooks/useCheckoutQuote'
 
 /**
@@ -46,6 +48,10 @@ export default function PaymentScreen() {
                         {"You'll review your order before making a payment."}
                     </Text>
                     <View className="w-full">
+                        {/* The server's discount (code or automatic offer), never computed here. */}
+                        {basket && hasAmount(basket.totals.discountAmount) && (
+                            <AmountRow label={discountLabel(basket.discount)} value={`− ${formatMoney(basket.totals.discountAmount, basket.currency)}`} />
+                        )}
                         {basket && <TotalRow label={`Order total · ${basket.currency}`} value={formatMoney(basket.totals.totalAmount, basket.currency)} />}
                     </View>
                     <PrimaryAction label="Continue to review" onPress={() => router.push('/checkout/review' as never)} />

@@ -90,15 +90,20 @@ export function normalizeQuote(quote: CheckoutQuote): BasketQuote {
 export const hasAmount = (amount: string | null | undefined) => !!amount && Number(amount) !== 0
 
 /**
- * How the discount row reads: "Discount · SPRING10" for a code, the offer's
- * campaign key for an automatic one, else "Offer applied". Never computed: the
- * amount next to it is the quote's `totals.discountAmount`.
+ * How the discount row reads. Only a code the buyer typed is named ("Discount ·
+ * SPRING10"). An automatic offer reads "Offer applied": its `campaignKey` is an
+ * internal campaign name (backend: "not the buyer-facing code"), and showing it
+ * made buyers type it into the code box, where it is always "not valid".
+ * Never computed: the amount next to it is the quote's `totals.discountAmount`.
  */
 export function discountLabel(discount: QuoteDiscount | null | undefined): string {
     if (!discount) return 'Discount'
-    const names = [...new Set(discount.applied.map((a) => a.couponCode ?? a.campaignKey).filter(Boolean))]
-    if (discount.couponCode && !names.includes(discount.couponCode)) names.unshift(discount.couponCode)
-    return names.length ? `Discount · ${names.join(' + ')}` : 'Offer applied'
+    const codes = [
+        ...new Set([discount.couponCode, ...discount.applied.map((a) => a.couponCode)].filter((c): c is string => !!c)),
+    ]
+    const automatic = discount.applied.some((a) => !a.couponCode)
+    if (codes.length === 0) return 'Offer applied'
+    return `Discount · ${codes.join(' + ')}${automatic ? ' + offer' : ''}`
 }
 
 /** The quote line for a basket line (same drop and variant), if the server priced it. */

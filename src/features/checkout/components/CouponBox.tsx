@@ -82,6 +82,12 @@ export function CouponBox({ baskets }: { baskets: CheckoutQuoteInput[] }) {
     }
 
     const offers = (available.data ?? []).filter((o) => o.code !== stored?.code)
+    // Never hide a failed read: a stored code that cannot be loaded must not just vanish.
+    const loadError = cartCoupon.isError
+        ? `Couldn't load the code saved on your cart. ${couponErrorMessage(cartCoupon.error)}`
+        : available.isError
+            ? `Couldn't load your offers. ${couponErrorMessage(available.error)}`
+            : null
 
     return (
         <GroupedCard className="gap-3">
@@ -152,6 +158,17 @@ export function CouponBox({ baskets }: { baskets: CheckoutQuoteInput[] }) {
             </View>
 
             {error && <Text className="font-syne-semibold text-[11px] leading-[16px] text-[#dc2626]">{error}</Text>}
+            {loadError && (
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    onPress={() => {
+                        if (cartCoupon.isError) void cartCoupon.refetch()
+                        if (available.isError) void available.refetch()
+                    }}
+                >
+                    <Text className="font-syne text-[11px] leading-[16px] text-[#dc2626]">{`${loadError} Tap to retry.`}</Text>
+                </TouchableOpacity>
+            )}
 
             {offers.length > 0 && (
                 <View className="gap-2">

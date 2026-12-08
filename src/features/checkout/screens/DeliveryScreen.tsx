@@ -42,7 +42,7 @@ export default function DeliveryScreen() {
         )
     }
 
-    const canContinue = !!address && quote?.availability === 'IN_STOCK'
+    const canContinue = !!address && quote?.availability === 'IN_STOCK' && plan.quoteError == null
 
     return (
         <CheckoutShell

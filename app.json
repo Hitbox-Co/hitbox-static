@@ -65,6 +65,12 @@
         }
       ],
       "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "HitBox uses Face ID to unlock the app."
+        }
+      ],
       ["@stripe/stripe-react-native", {}],
       ["expo-audio", { "recordAudioAndroid": false, "enableBackgroundPlayback": false }],
       [

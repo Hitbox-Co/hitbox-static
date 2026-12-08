@@ -2,6 +2,7 @@ import { PaymentSheetError, useStripe } from '@stripe/stripe-react-native'
 import * as Linking from 'expo-linking'
 import { useCallback } from 'react'
 
+import { withoutRelock } from '@/features/security/store/relockPause'
 import { CheckoutView } from '../types/payments'
 
 export type PaymentSheetResult =
@@ -39,7 +40,8 @@ export function usePaymentSheet() {
                     return { status: 'failed', message: init.error.message }
                 }
 
-                const { error } = await presentPaymentSheet()
+                // The biometric lock must not cover the app while the buyer is paying.
+                const { error } = await withoutRelock(() => presentPaymentSheet())
                 if (!error) return { status: 'success' }
                 if (error.code === PaymentSheetError.Canceled) return { status: 'canceled' }
                 console.warn('[stripe] presentPaymentSheet failed', error)

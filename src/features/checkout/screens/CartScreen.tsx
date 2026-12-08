@@ -352,7 +352,10 @@ function GroupCheckout({
 }) {
     const priced = useCartGroupQuote(quotable ? lines : [], quoteCtx, couponCode)
     const basket = priced.basket
-    const money = (v: string) => formatMoney(v, basket!.currency)
+    // Read with `?.`: the React Compiler reads a closure's dependencies up front, so
+    // `basket!.currency` inside the arrow ran before the quote had loaded and crashed.
+    const currency = basket?.currency ?? ''
+    const money = (v: string) => formatMoney(v, currency)
     return (
         <View className="gap-2">
             <AmountRow label={`${itemsLabel} (tax included)`} value={basket ? money(basket.totals.subtotal) : fallbackSubtotal} />

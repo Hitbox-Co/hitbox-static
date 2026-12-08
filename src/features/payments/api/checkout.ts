@@ -4,7 +4,7 @@ import { cartKeys } from '@/features/checkout/api/routes'
 import { orderKeys } from '@/features/orders/api/routes'
 import { useApi } from '@/lib/api'
 import { CheckoutInput, CheckoutView } from '../types/payments'
-import { PAYMENT_ROUTES } from './routes'
+import { couponKeys, PAYMENT_ROUTES } from './routes'
 
 /** A checkout body plus the `Idempotency-Key` header to send with it. */
 export type CheckoutRequest = CheckoutInput & {
@@ -59,5 +59,7 @@ export function useRefreshAfterPayment() {
     return () => {
         queryClient.invalidateQueries({ queryKey: cartKeys.all })
         queryClient.invalidateQueries({ queryKey: orderKeys.all })
+        // The code was used on this order: the cart's stored code and "Your offers" change.
+        queryClient.invalidateQueries({ queryKey: couponKeys.all })
     }
 }
