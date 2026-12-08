@@ -32,6 +32,11 @@ export type BasketFields =
 export type CheckoutInput = BasketFields & {
     /** Needed when the drop is priced in more than one market. */
     marketId?: string
+    /**
+     * The coupon the buyer applied (the same one as the last successful quote).
+     * The server re-checks it and works out the discount; the app never sends an amount.
+     */
+    couponCode?: string
     termsAccepted: true
     shippingAddressId?: string
     billingAddressId?: string
@@ -46,6 +51,8 @@ export interface Market {
 
 export type CheckoutQuoteInput = BasketFields & {
     marketId?: string
+    /** Optional on /checkout/quote, required on /coupons/validate. Case-insensitive. */
+    couponCode?: string
     shippingAddressId?: string
     billingAddressId?: string
 }
@@ -69,7 +76,12 @@ export interface CheckoutQuoteLine {
     taxAmount: string
     /** On top of the price, untaxed. */
     shippingAmount: string
-    /** lineSubtotal + shippingAmount. */
+    /**
+     * Taken off this line by a coupon or automatic offer (waived shipping included).
+     * "0.00" when none; absent from servers older than discounts.
+     */
+    discountAmount?: string
+    /** lineSubtotal + shippingAmount − discountAmount: already net. */
     lineTotal: string
     availability: QuoteAvailability
     unavailableReason: QuoteUnavailableReason | null
@@ -115,6 +127,54 @@ export interface CheckoutQuote {
     billingAddressRequired: boolean
     lines?: CheckoutQuoteLine[]
     totals?: CheckoutQuoteTotals
+    /** What was taken off, by a coupon and/or automatic offers; null (or absent) when nothing was. */
+    discount?: QuoteDiscount | null
+}
+
+/** One discount applied to a quote. An automatic offer has `couponCode: null`. */
+export interface AppliedDiscount {
+    campaignKey: string
+    couponCode: string | null
+    type: string
+    amount: string
+}
+
+/** `discount` on a quote: everything that was taken off the basket. */
+export interface QuoteDiscount {
+    /** The code that was sent, upper-cased; null when only automatic offers apply. */
+    couponCode: string | null
+    applied: AppliedDiscount[]
+    totalAmount: string
+}
+
+/** POST /coupons/validate → 200. A bad code is a 400 with the coupon error code instead. */
+export interface CouponValidation {
+    valid: true
+    discount: QuoteDiscount | null
+    totals: CheckoutQuoteTotals
+    lines: CheckoutQuoteLine[]
+}
+
+/**
+ * GET /cart/coupon: the code stored on the cart, re-checked on every read.
+ * `reason` is a coupon error code (COUPON_EXPIRED, …) when `valid` is false.
+ * Null when the cart has no code.
+ */
+export interface CartCoupon {
+    code: string
+    valid: boolean
+    reason: string | null
+}
+
+/** GET /coupons/available: a code assigned to this buyer that is still usable. */
+export interface AvailableCoupon {
+    code: string
+    /** The offer's name, for the chip. */
+    name: string
+    type: string
+    /** Basis points for a percentage offer (1000 = 10%); null otherwise. Display only. */
+    percentBps: number | null
+    expiresAt: string | null
 }
 
 /** The result of checkout and resume. */

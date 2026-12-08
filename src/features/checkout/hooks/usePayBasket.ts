@@ -3,6 +3,7 @@ import { useUser } from '@clerk/clerk-expo'
 import { useCheckout, useRefreshAfterPayment } from '@/features/payments/api/checkout'
 import { usePaymentSheet } from '@/features/payments/hooks/usePaymentSheet'
 import { BasketLine } from '@/features/payments/types/payments'
+import { isCouponError } from '@/features/payments/api/couponErrors'
 import { apiErrorCode } from '@/lib/api-errors'
 import { checkoutActions, checkoutKeyFor, endCheckoutAttempt } from '../store/checkoutStore'
 import { basketFingerprint, toBasketFields } from '../utils/basket'
@@ -30,6 +31,12 @@ const ENDS_ATTEMPT = new Set(['PAYMENTS_ORDER_NOT_PAYABLE', 'PAYMENTS_RESERVATIO
  * the sheet is merely closed (Pay again resumes the same order), replaced after a
  * payment, a decline, or an expired/unpayable order. ORDERS_CHECKOUT_KEY_REUSED is
  * retried once with a fresh key. Other errors are thrown for the screen to show.
+ *
+ * Coupon: the code of the last successful quote is sent as `couponCode` (never an
+ * amount); the server checks it again, authoritatively. A coupon error here (for
+ * example someone took the last use) is thrown like any other; nothing was placed.
+ * The code is part of the basket fingerprint, so another code (or none) is a new
+ * key and a new order, as on the server.
  */
 export function usePayBasket() {
     const checkout = useCheckout()
@@ -37,14 +44,20 @@ export function usePayBasket() {
     const refreshAfterPayment = useRefreshAfterPayment()
     const { user } = useUser()
 
-    return async (basket: { lines: BasketLine[]; marketId: string; addressId: string }): Promise<PayOutcome> => {
-        const fingerprint = basketFingerprint(basket.lines, basket.marketId, basket.addressId)
+    return async (basket: {
+        lines: BasketLine[]
+        marketId: string
+        addressId: string
+        couponCode?: string | null
+    }): Promise<PayOutcome> => {
+        const fingerprint = basketFingerprint(basket.lines, basket.marketId, basket.addressId, basket.couponCode)
         const send = () =>
             checkout.mutateAsync({
                 ...toBasketFields(basket.lines),
                 marketId: basket.marketId,
                 shippingAddressId: basket.addressId,
                 billingAddressId: basket.addressId,
+                ...(basket.couponCode ? { couponCode: basket.couponCode } : {}),
                 termsAccepted: true,
                 idempotencyKey: checkoutKeyFor(fingerprint),
             })
@@ -61,7 +74,7 @@ export function usePayBasket() {
         } catch (err) {
             const code = apiErrorCode(err)
             if (code === 'PAYMENTS_MULTI_ITEM_DISABLED') checkoutActions.markMultiItemOff()
-            if (code && (ENDS_ATTEMPT.has(code) || code === 'ORDERS_CHECKOUT_KEY_REUSED')) endCheckoutAttempt()
+            if (code && (ENDS_ATTEMPT.has(code) || code === 'ORDERS_CHECKOUT_KEY_REUSED' || isCouponError(err))) endCheckoutAttempt()
             throw err
         }
 

@@ -4,7 +4,7 @@ import { Text, View } from 'react-native'
 import { NameOf } from '@/features/payments/api/errors'
 import { CheckoutQuote, CheckoutQuoteLine, QuoteUnavailableReason } from '@/features/payments/types/payments'
 import { formatMoney } from '../utils/money'
-import { BasketQuote, normalizeQuote } from '../utils/quote'
+import { BasketQuote, discountLabel, hasAmount, normalizeQuote } from '../utils/quote'
 import { AmountRow, Divider, TotalRow } from './CheckoutParts'
 
 const TAX_NAME: Record<string, string> = { GST: 'GST', SALES_TAX: 'sales tax', EXEMPT: 'tax' }
@@ -54,13 +54,18 @@ export function unavailableText(quote: CheckoutQuote, nameOf?: NameOf): string |
  *
  * One unit of one drop renders exactly as it always has. A basket lists each line
  * (name × quantity, its tax-inclusive amount, its shipping) and then the totals.
+ *
+ * A discount (coupon or automatic offer) is the server's: `totals.discountAmount`
+ * is shown as one "Discount" row, only when it is not "0.00", and each line shows
+ * its own `discountAmount`. A discounted single item uses the totals layout, so
+ * every figure shown comes straight from the quote.
  */
 export function QuoteSummary({ quote, nameOf }: { quote: CheckoutQuote; nameOf?: NameOf }) {
     const money = (v: string) => formatMoney(v, quote.currency)
     const basket = normalizeQuote(quote)
     const blocked = unavailableText(quote, nameOf)
 
-    if (!isBasketQuote(basket)) {
+    if (!isBasketQuote(basket) && !hasAmount(basket.totals.discountAmount)) {
         const hasTax = quote.taxType != null && Number(quote.taxAmount) > 0
         return (
             <View className="gap-[10px]">
@@ -90,7 +95,9 @@ export function QuoteSummary({ quote, nameOf }: { quote: CheckoutQuote; nameOf?:
             <AmountRow label={`Items · ${unitCount} (tax included)`} value={money(totals.subtotal)} />
             {Number(totals.taxAmount) > 0 && <AmountRow label="Includes tax" value={money(totals.taxAmount)} />}
             {Number(totals.shippingAmount) > 0 && <AmountRow label="Delivery" value={money(totals.shippingAmount)} />}
-            {Number(totals.discountAmount) > 0 && <AmountRow label="Discount" value={`− ${money(totals.discountAmount)}`} />}
+            {hasAmount(totals.discountAmount) && (
+                <AmountRow label={discountLabel(basket.discount)} value={`− ${money(totals.discountAmount)}`} />
+            )}
             <Divider />
             <TotalRow label={`Total · ${quote.currency}`} value={money(totals.totalAmount)} />
             {blocked && <Text className="font-syne-semibold text-[11px] leading-[16px] text-[#dc2626]">{blocked}</Text>}
@@ -113,6 +120,7 @@ export function QuoteLineRow({
         line.quantity > 1 ? `${money(line.unitPrice)} each` : null,
         hasTax ? `incl. ${TAX_NAME[line.taxType!] ?? 'tax'} ${Number(line.taxRate)}% · ${money(line.taxAmount)}` : null,
         Number(line.shippingAmount) > 0 ? `+ ${money(line.shippingAmount)} delivery` : null,
+        hasAmount(line.discountAmount) ? `− ${money(line.discountAmount!)} discount` : null,
     ].filter(Boolean)
     return (
         <View className="gap-[2px]">

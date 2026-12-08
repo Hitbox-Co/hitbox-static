@@ -26,6 +26,12 @@ import {
 } from '../components/CheckoutParts'
 import { WishlistHeaderButton } from '@/features/wishlist/components/WishlistHeaderButton'
 import { useCartBrandGroups } from '../hooks/useCartBrandGroups'
+import { cartQuoteInput, CartQuoteContext, useCartGroupQuote, useCartQuoteContext } from '../hooks/useCartQuote'
+import { CouponBox } from '../components/CouponBox'
+import { useCartCoupon } from '@/features/payments/api/coupons'
+import { couponErrorMessage } from '@/features/payments/api/couponErrors'
+import { CheckoutQuoteInput } from '@/features/payments/types/payments'
+import { CheckoutLine } from '../store/checkoutStore'
 import { checkoutActions, useCheckoutState } from '../store/checkoutStore'
 import { CartItemView } from '../types/checkout'
 import PriceText from '@/features/market/components/PriceText'
@@ -33,6 +39,7 @@ import { usePriceView } from '@/features/market/hooks/usePriceView'
 import { BrandGroup, MAX_LINE_QUANTITY, MAX_ORDER_LINES, isMultiItem } from '../utils/basket'
 import { checkoutLinesOf, groupLabel, isCheckoutable, rowQuantity, rowsSubtotals } from '../utils/cart'
 import { formatMoney } from '../utils/money'
+import { discountLabel, hasAmount } from '../utils/quote'
 
 const subtotalText = (subtotals: { currency: string; amount: string }[]) =>
     subtotals.length ? subtotals.map((s) => formatMoney(s.amount, s.currency)).join(' + ') : '—'
@@ -59,6 +66,10 @@ export default function CartScreen() {
     const { marketId: selectedMarketId } = useMarketState()
     const { multiItemOff } = useCheckoutState()
     const brands = useCartBrandGroups(cart.data?.items ?? [])
+    // The code remembered on the cart. Only a code the server still calls valid is sent with quotes.
+    const cartCoupon = useCartCoupon()
+    const quoteCtx = useCartQuoteContext()
+    const activeCode = cartCoupon.data?.valid ? cartCoupon.data.code : null
 
     // Signed out: the cart belongs to an account.
     if (isLoaded && !isSignedIn) {
@@ -156,15 +167,16 @@ export default function CartScreen() {
             },
         ])
 
-    /** One brand's checkoutable rows become one order. */
-    const onCheckoutGroup = (group: BrandGroup<CartItemView>) => {
-        checkoutActions.startWithLines(checkoutLinesOf(group.rows, selectedMarketId))
+    /** One brand's checkoutable rows become one order, with the code when the server accepted it for this order. */
+    const onCheckoutGroup = (group: BrandGroup<CartItemView>, couponCode: string | null) => {
+        checkoutActions.startWithLines(checkoutLinesOf(group.rows, selectedMarketId), couponCode)
         router.push('/checkout/delivery' as never)
     }
 
     /** One unit of one drop on its own — the single-item checkout every server accepts. */
     const onBuyOne = (item: CartItemView) => {
-        checkoutActions.startWith(item.productId, item.variant?.label ?? null, item.variant?.id ?? null)
+        // The code goes along; Delivery's quote checks it for this one item and says so if it does not apply.
+        checkoutActions.startWith(item.productId, item.variant?.label ?? null, item.variant?.id ?? null, activeCode)
         router.push('/checkout/delivery' as never)
     }
 
@@ -178,6 +190,12 @@ export default function CartScreen() {
     )
     const points = pendingPoints > 0 ? formatRewardPoints(pendingPoints) : null
     const severalOrders = brands.groups.length > 1
+    // The baskets a code is checked against on Apply: every order that can be checked out now.
+    const couponBaskets = brands.groups
+        .map((g) => checkoutLinesOf(g.rows, selectedMarketId))
+        .filter((l) => l.length > 0 && l.length <= MAX_ORDER_LINES && !(multiItemOff && isMultiItem(l)))
+        .map((l) => cartQuoteInput(l, quoteCtx, null))
+        .filter((i): i is CheckoutQuoteInput => i != null)
 
     return (
         <CheckoutShell
@@ -255,27 +273,26 @@ export default function CartScreen() {
                                 </Text>
                             )}
                             {lines.length > 0 && (
-                                <View className="gap-2">
-                                    <AmountRow
-                                        label={`${severalOrders ? 'This order' : 'Items'} · ${groupUnits} item${groupUnits === 1 ? '' : 's'}`}
-                                        value={subtotalText(rowsSubtotals(group.rows.filter((r) => isCheckoutable(r, selectedMarketId))))}
-                                    />
-                                    {tooMany && (
-                                        <Text className="font-syne text-[11px] leading-[16px] text-[#d97706]">
-                                            {`One order can hold up to ${MAX_ORDER_LINES} different drops. Remove some to check out.`}
-                                        </Text>
-                                    )}
-                                    <PrimaryAction
-                                        label={brands.loading ? 'Checking items…' : multi ? `Checkout ${groupUnits} items` : 'Checkout'}
-                                        onPress={() => onCheckoutGroup(group)}
-                                        disabled={brands.loading || blockedByServer || tooMany}
-                                    />
-                                </View>
+                                <GroupCheckout
+                                    lines={lines}
+                                    quoteCtx={quoteCtx}
+                                    // A basket the server will refuse anyway is not quoted.
+                                    couponCode={activeCode}
+                                    quotable={!blockedByServer && !tooMany}
+                                    itemsLabel={`${severalOrders ? 'This order' : 'Items'} · ${groupUnits} item${groupUnits === 1 ? '' : 's'}`}
+                                    fallbackSubtotal={subtotalText(rowsSubtotals(group.rows.filter((r) => isCheckoutable(r, selectedMarketId))))}
+                                    tooMany={tooMany}
+                                    checkoutLabel={brands.loading ? 'Checking items…' : multi ? `Checkout ${groupUnits} items` : 'Checkout'}
+                                    checkoutDisabled={brands.loading || blockedByServer || tooMany}
+                                    onCheckout={(code) => onCheckoutGroup(group, code)}
+                                />
                             )}
                         </View>
                     )
                 })}
             </View>
+
+            <CouponBox baskets={couponBaskets} />
 
             <GroupedCard>
                 <SectionHeading title="Order summary" />
@@ -302,6 +319,66 @@ export default function CartScreen() {
 
             {points && <RewardsBox title={`${points} pending with these purchases`} caption="Awarded after successful payment." />}
         </CheckoutShell>
+    )
+}
+
+/**
+ * The bottom of one brand's order: the server's price for it (with the cart's
+ * code), and its Checkout button. Every figure is the quote's string; nothing is
+ * worked out here. Until the quote is in, the cart's own subtotal is shown.
+ */
+function GroupCheckout({
+    lines,
+    quoteCtx,
+    couponCode,
+    quotable,
+    itemsLabel,
+    fallbackSubtotal,
+    tooMany,
+    checkoutLabel,
+    checkoutDisabled,
+    onCheckout,
+}: {
+    lines: CheckoutLine[]
+    quoteCtx: CartQuoteContext
+    couponCode: string | null
+    quotable: boolean
+    itemsLabel: string
+    fallbackSubtotal: string
+    tooMany: boolean
+    checkoutLabel: string
+    checkoutDisabled: boolean
+    onCheckout: (couponCode: string | null) => void
+}) {
+    const priced = useCartGroupQuote(quotable ? lines : [], quoteCtx, couponCode)
+    const basket = priced.basket
+    const money = (v: string) => formatMoney(v, basket!.currency)
+    return (
+        <View className="gap-2">
+            <AmountRow label={`${itemsLabel} (tax included)`} value={basket ? money(basket.totals.subtotal) : fallbackSubtotal} />
+            {basket && (
+                <>
+                    {hasAmount(basket.totals.discountAmount) && (
+                        <AmountRow label={discountLabel(basket.discount)} value={`− ${money(basket.totals.discountAmount)}`} />
+                    )}
+                    {hasAmount(basket.totals.shippingAmount) && <AmountRow label="Delivery" value={money(basket.totals.shippingAmount)} />}
+                    {hasAmount(basket.totals.taxAmount) && <AmountRow label="Includes tax" value={money(basket.totals.taxAmount)} />}
+                    <AmountRow label={`Total · ${basket.currency}`} value={money(basket.totals.totalAmount)} />
+                </>
+            )}
+            {priced.loading && !basket && <ActivityIndicator size="small" color="#2563eb" />}
+            {priced.codeRejected && couponCode && (
+                <Text className="font-syne-semibold text-[11px] leading-[16px] text-[#d97706]">
+                    {`Code ${couponCode} doesn't apply to this order: ${couponErrorMessage(priced.codeError)} It won't be used here.`}
+                </Text>
+            )}
+            {tooMany && (
+                <Text className="font-syne text-[11px] leading-[16px] text-[#d97706]">
+                    {`One order can hold up to ${MAX_ORDER_LINES} different drops. Remove some to check out.`}
+                </Text>
+            )}
+            <PrimaryAction label={checkoutLabel} onPress={() => onCheckout(priced.appliedCode)} disabled={checkoutDisabled} />
+        </View>
     )
 }
 

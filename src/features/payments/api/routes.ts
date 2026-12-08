@@ -6,6 +6,12 @@
 export const PAYMENT_ROUTES = {
     /** GET — public: the markets (currencies) a buyer can shop in. */
     markets: '/api/v1/markets',
+    /** POST — the quote for a basket WITH a coupon (`couponCode` required); 400 with the coupon error when it does not apply. */
+    validateCoupon: '/api/v1/coupons/validate',
+    /** GET — codes assigned to this buyer that are still usable. Public codes are never listed. */
+    availableCoupons: '/api/v1/coupons/available',
+    /** GET `{ code, valid, reason }` | null · PUT `{ code }` · DELETE — the code remembered on the cart. */
+    cartCoupon: '/api/v1/cart/coupon',
     /** POST — the price breakdown before paying; no hold, no Stripe call. */
     quote: '/api/v1/checkout/quote',
     /** POST — place an order, hold one piece for 15 min, start a Stripe payment. */
@@ -23,6 +29,12 @@ export const PAYMENT_ROUTES = {
 export const quoteKeys = {
     markets: ['markets'] as const,
     quote: (input: unknown) => ['checkout', 'quote', input] as const,
+}
+
+export const couponKeys = {
+    all: ['coupons'] as const,
+    cart: ['coupons', 'cart'] as const,
+    available: ['coupons', 'available'] as const,
 }
 
 export const refundKeys = {

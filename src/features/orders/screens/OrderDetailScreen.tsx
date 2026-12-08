@@ -567,6 +567,8 @@ function OrderLineCard({
         line.quantity > 1 ? `${money(line.unitPrice)} each` : null,
         line.taxAmount && Number(line.taxAmount) > 0 ? `incl. tax ${money(line.taxAmount)}` : null,
         line.shippingAmount && Number(line.shippingAmount) > 0 ? `+ ${money(line.shippingAmount)} delivery` : null,
+        // Frozen at checkout; lineTotal above is already net of it.
+        line.discountAmount && Number(line.discountAmount) > 0 ? `− ${money(line.discountAmount)} discount` : null,
     ].filter(Boolean)
     return (
         <GroupedCard>

@@ -216,6 +216,8 @@ export function useApi() {
             })).data,
         patch: async <T>(path: string, body: unknown) =>
             (await request<{ data: T }>(path, { method: 'PATCH', body: JSON.stringify(body) })).data,
+        put: async <T>(path: string, body: unknown) =>
+            (await request<{ data: T }>(path, { method: 'PUT', body: JSON.stringify(body) })).data,
         delete: async (path: string) => { await request<undefined>(path, { method: 'DELETE' }) },
     }
 }

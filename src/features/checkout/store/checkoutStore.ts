@@ -31,12 +31,20 @@ interface CheckoutState {
      * of one drop per order. The cart then offers one-at-a-time checkout.
      */
     multiItemOff: boolean
+    /**
+     * The coupon code sent with this basket's quotes and checkout, carried over
+     * from the cart. Only what to SEND: the server re-checks it every time and
+     * decides the discount. Null when none, or after the buyer chose to go on
+     * without it.
+     */
+    couponCode: string | null
 }
 
 let state: CheckoutState = {
     lines: [],
     selectedAddressId: null,
     multiItemOff: false,
+    couponCode: null,
 }
 
 /**
@@ -59,22 +67,34 @@ const set = (patch: Partial<CheckoutState>) => {
 
 export const checkoutActions = {
     /** Buy Now, and "Buy just this" on a cart row: one drop, one unit. */
-    startWith(productId: string, variantLabel: string | null = null, variantId: string | null = null) {
-        checkoutActions.startWithLines([{ productId, variantId, variantLabel, quantity: 1 }])
+    startWith(
+        productId: string,
+        variantLabel: string | null = null,
+        variantId: string | null = null,
+        couponCode: string | null = null,
+    ) {
+        checkoutActions.startWithLines([{ productId, variantId, variantLabel, quantity: 1 }], couponCode)
     },
-    /** One brand's rows from the cart, each with its quantity. */
-    startWithLines(lines: CheckoutLine[]) {
+    /** One brand's rows from the cart, each with its quantity, and the cart's coupon code if it applies. */
+    startWithLines(lines: CheckoutLine[], couponCode: string | null = null) {
         const labels = new Map(lines.map((l) => [`${l.productId}|${l.variantId ?? ''}`, l.variantLabel]))
         const merged = mergeLines(lines).map((l) => ({
             ...l,
             variantLabel: labels.get(`${l.productId}|${l.variantId ?? ''}`) ?? null,
         }))
         attempt = null
-        set({ lines: merged })
+        set({ lines: merged, couponCode })
     },
     clearCart() {
         attempt = null
-        set({ lines: [] })
+        set({ lines: [], couponCode: null })
+    },
+    /**
+     * Change the code sent with this checkout. Null = the buyer agreed to go on
+     * without it (after the server refused it); the quote is asked again.
+     */
+    setCouponCode(code: string | null) {
+        if (state.couponCode !== code) set({ couponCode: code })
     },
     selectAddress(id: string | null) {
         set({ selectedAddressId: id })

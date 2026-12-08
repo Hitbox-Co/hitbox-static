@@ -10,6 +10,7 @@ import { apiErrorCode } from '@/lib/api-errors'
 import { marketIdsFromNoPrice } from '@/features/market/utils/format'
 import { ApiRequestError } from '@/lib/api'
 import { paymentErrorMessage } from '@/features/payments/api/errors'
+import { isCouponError } from '@/features/payments/api/couponErrors'
 import {
     CheckoutProgress,
     CheckoutShell,
@@ -23,6 +24,7 @@ import {
 } from '../components/CheckoutParts'
 import { AddressLines } from '../components/AddressLines'
 import { BasketItems } from '../components/BasketItems'
+import { CouponNotice } from '../components/CouponNotice'
 import { QuoteSummary } from '../components/QuoteSummary'
 import { useCheckoutItems } from '../hooks/useCheckoutItem'
 import { useCheckoutPlan } from '../hooks/useCheckoutQuote'
@@ -41,7 +43,9 @@ const BACK_TO_CART = new Set(['PAYMENTS_MULTI_ITEM_DISABLED', 'ORDERS_MIXED_ORGA
  */
 export default function ReviewScreen() {
     const { lines, items, isLoading, isError, notForSale, refetch, nameOf } = useCheckoutItems()
-    const { address, quote, basket, quoteLoading, quoteError, refetchQuote } = useCheckoutPlan()
+    const { address, quote, basket, quoteLoading, quoteError, refetchQuote, couponCode, couponRejected, dropCoupon } = useCheckoutPlan()
+    // POST /checkout refused the code (e.g. its last use went to someone else): shown until the buyer decides.
+    const [couponFailure, setCouponFailure] = useState<{ code: string; error: unknown } | null>(null)
     const [paying, setPaying] = useState(false)
     const payBasket = usePayBasket()
     // ORDERS_NO_PRICE: the drop is sold in several markets and none fit — the sheet offers `details.marketIds`.
@@ -52,6 +56,8 @@ export default function ReviewScreen() {
     const payRef = useRef<() => void>(() => {})
 
     useEffect(() => setRegionBlocked(null), [quote?.marketId])
+    // A new code (or none) is a new decision: clear the old refusal.
+    useEffect(() => setCouponFailure(null), [couponCode])
 
     // After the buyer picks a market, retry once the quote has moved to it.
     useEffect(() => {
@@ -81,7 +87,8 @@ export default function ReviewScreen() {
         if (paying || !quote || !address) return
         setPaying(true)
         try {
-            const outcome = await payBasket({ lines, marketId: quote.marketId, addressId: address.id })
+            // The same code as the quote on screen; the server re-checks it and the charge is the order's `amount`.
+            const outcome = await payBasket({ lines, marketId: quote.marketId, addressId: address.id, couponCode })
             if (outcome.kind === 'paid') {
                 router.replace({ pathname: '/checkout/confirmed', params: { orderId: outcome.orderId } } as never)
             } else if (outcome.kind === 'failed') {
@@ -102,6 +109,12 @@ export default function ReviewScreen() {
             }
         } catch (err) {
             const code = apiErrorCode(err)
+            if (couponCode && isCouponError(err)) {
+                // Nothing was placed. Stay here, say why, and let the buyer go on without the code.
+                setCouponFailure({ code: couponCode, error: err })
+                refetchQuote()
+                return
+            }
             if (marketIdsFromNoPrice(err)) {
                 setNoPriceError(err)
                 return
@@ -139,7 +152,7 @@ export default function ReviewScreen() {
                     <PrimaryAction
                         label={paying ? 'Starting payment…' : basket ? `Pay ${formatMoney(basket.totals.totalAmount, basket.currency)}` : 'Pay'}
                         onPress={onPay}
-                        disabled={paying || !ready || !!regionBlocked}
+                        disabled={paying || !ready || !!regionBlocked || !!couponFailure}
                     />
                 </>
             }
@@ -178,7 +191,12 @@ export default function ReviewScreen() {
             </GroupedCard>
 
             {quoteLoading && <ActivityIndicator color="#2563eb" />}
-            {quoteError ? (
+            {couponFailure && !couponRejected && (
+                <CouponNotice code={couponFailure.code} error={couponFailure.error} onContinueWithout={dropCoupon} />
+            )}
+            {couponRejected && couponCode ? (
+                <CouponNotice code={couponCode} error={quoteError} onContinueWithout={dropCoupon} />
+            ) : quoteError ? (
                 <View className="items-start gap-2">
                     <Text className="font-syne text-xs text-[#dc2626]">{paymentErrorMessage(quoteError, nameOf)}</Text>
                     <TouchableOpacity onPress={() => refetchQuote()}>

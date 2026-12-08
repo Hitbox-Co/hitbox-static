@@ -68,6 +68,8 @@ export default function RefundScreen({ orderId, lineId }: { orderId?: string; li
     const line: OrderLineView | undefined = several ? lines.find((l) => l.id === pickedLineId) : lines[0]
     const units = line ? Math.min(quantity ?? line.quantity, line.quantity) : 0
     const amount = line ? refundAmountFor(line, units) : undefined
+    // Bought with a discount: a refund gives back what was paid for the line, never the original price.
+    const discounted = !!line?.discountAmount && Number(line.discountAmount) > 0
     const trimmed = reason.trim()
     const reasonOk = isReturn ? trimmed.length >= MIN_RETURN_REASON : trimmed.length >= 1
     const canSubmit = !!line && (!several || line.canRequestRefund) && reasonOk && (!isReturn || photos.length >= 1) && !busy
@@ -142,10 +144,16 @@ export default function RefundScreen({ orderId, lineId }: { orderId?: string; li
                 title={isReturn ? 'Return item' : 'Cancel & refund'}
                 subtitle={
                     line
-                        ? `${line.product.name}${units > 1 ? ` × ${units}` : ''} · ${formatMoney(amount ?? line.refundable ?? line.lineTotal, order.currency)}`
+                        ? `${line.product.name}${units > 1 ? ` × ${units}` : ''} · ${formatMoney((discounted ? null : amount) ?? line.refundable ?? line.lineTotal, order.currency)}`
                         : `${order.product.name} · ${formatMoney(order.amount, order.currency)}`
                 }
             />
+
+            {discounted && line && (
+                <Text className="font-syne text-[11px] leading-[16px] text-[#6b7280]">
+                    {`This item was bought with a ${formatMoney(line.discountAmount!, order.currency)} discount. A refund gives back what you paid for it (at most ${formatMoney(line.refundable ?? line.lineTotal, order.currency)}), not the original price. HitBox confirms the exact amount.`}
+                </Text>
+            )}
 
             {several && (
                 <View className="gap-[10px]">
@@ -204,7 +212,7 @@ export default function RefundScreen({ orderId, lineId }: { orderId?: string; li
                         </TouchableOpacity>
                         <Text className="flex-1 font-syne text-[11px] text-[#6b7280]">{`of ${line.quantity}`}</Text>
                     </View>
-                    {amount && (
+                    {amount && !discounted && (
                         <Text className="font-syne text-[10px] leading-[15px] text-[#6b7280]">
                             {`You'll be refunded ${formatMoney(amount, order.currency)} for ${units} item${units === 1 ? '' : 's'} (tax included; delivery is not refunded for part of an item).`}
                         </Text>

@@ -14,6 +14,9 @@ export interface OrderLineView {
     shippingAmount: string | null
     taxAmount: string | null
     taxRate: string | null
+    /** Taken off this line by a coupon or offer at checkout; null when the server does not say. */
+    discountAmount: string | null
+    /** What was paid for the line: subtotal + shipping − discount. */
     lineTotal: string
     /** Money already given back on this line; null when the server does not say. */
     refundedAmount: string | null
@@ -42,6 +45,7 @@ export function orderLinesOf(order: BuyerOrderDetail): OrderLineView[] {
                 shippingAmount: l.shippingAmount,
                 taxAmount: l.taxAmount,
                 taxRate: l.taxRate,
+                discountAmount: l.discountAmount ?? null,
                 lineTotal: l.lineTotal,
                 refundedAmount: l.refundedAmount,
                 refundable: l.refundable,
@@ -60,6 +64,7 @@ export function orderLinesOf(order: BuyerOrderDetail): OrderLineView[] {
             shippingAmount: null,
             taxAmount: null,
             taxRate: null,
+            discountAmount: null,
             lineTotal: order.amount,
             refundedAmount: null,
             refundable: null,

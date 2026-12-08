@@ -52,7 +52,9 @@ export function toBasketFields(lines: BasketLine[]): BasketFields {
 }
 
 /**
- * "The same checkout": its lines (sorted, merged), market and address. Two
+ * "The same checkout": its lines (sorted, merged), market, address and coupon
+ * code. The server treats the same basket with a different code (or none) as a
+ * NEW order, so a different code must never reuse an Idempotency-Key. Two
  * checkouts with the same fingerprint may share an Idempotency-Key; a different
  * one must not, or the server answers ORDERS_CHECKOUT_KEY_REUSED (or, for a new
  * address under an old key, hands back the order placed with the old address).
@@ -61,11 +63,14 @@ export function basketFingerprint(
     lines: BasketLine[],
     marketId: string | null | undefined,
     addressId?: string | null,
+    couponCode?: string | null,
 ): string {
     const parts = mergeLines(lines)
         .map((l) => `${l.productId}:${l.variantId ?? '-'}:${l.quantity}`)
         .sort()
-    return `${marketId ?? '-'}|${addressId ?? '-'}|${parts.join(',')}`
+    const base = `${marketId ?? '-'}|${addressId ?? '-'}|${parts.join(',')}`
+    // Without a code the fingerprint is what it always was.
+    return couponCode ? `${base}|coupon:${couponCode.trim().toUpperCase()}` : base
 }
 
 export interface BrandGroup<T> {

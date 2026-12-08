@@ -1,9 +1,9 @@
 import React from 'react'
-import { View } from 'react-native'
+import { Text, View } from 'react-native'
 
 import { CheckoutItem } from '../types/checkout'
 import { formatMoney } from '../utils/money'
-import { BasketQuote, quoteLineFor } from '../utils/quote'
+import { BasketQuote, hasAmount, quoteLineFor } from '../utils/quote'
 import { Divider, OrderItemRow } from './CheckoutParts'
 
 /**
@@ -19,6 +19,12 @@ export function BasketItems({ items, basket }: { items: CheckoutItem[]; basket: 
                     <React.Fragment key={`${item.productId}|${item.variantId ?? ''}`}>
                         {i > 0 && <Divider />}
                         <OrderItemRow item={item} price={line && basket ? formatMoney(line.unitPrice, basket.currency) : undefined} />
+                        {/* The server's per-line discount; `lineTotal` is already net of it. */}
+                        {line && basket && hasAmount(line.discountAmount) && (
+                            <Text className="font-syne-semibold text-[11px] text-[#16a34a]">
+                                {`− ${formatMoney(line.discountAmount!, basket.currency)} discount · ${formatMoney(line.lineTotal, basket.currency)} for this item`}
+                            </Text>
+                        )}
                     </React.Fragment>
                 )
             })}

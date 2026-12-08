@@ -5,8 +5,9 @@ import { Address } from '@/features/addresses/types/address'
 import { useActiveMarket } from '@/features/market/hooks/useActiveMarket'
 import { marketActions } from '@/features/market/store/marketStore'
 import { useCheckoutQuote as useQuote } from '@/features/payments/api/quote'
+import { isCouponError } from '@/features/payments/api/couponErrors'
 import { CheckoutQuoteInput } from '@/features/payments/types/payments'
-import { useCheckoutState } from '../store/checkoutStore'
+import { checkoutActions, useCheckoutState } from '../store/checkoutStore'
 import { toBasketFields } from '../utils/basket'
 import { normalizeQuote } from '../utils/quote'
 
@@ -18,7 +19,7 @@ import { normalizeQuote } from '../utils/quote'
  * the card is charged — so the screens never compute money themselves.
  */
 export function useCheckoutPlan() {
-    const { lines, selectedAddressId } = useCheckoutState()
+    const { lines, selectedAddressId, couponCode } = useCheckoutState()
     const addressesQuery = useAddresses()
     const { market, isLoading: marketLoading } = useActiveMarket()
 
@@ -35,6 +36,8 @@ export function useCheckoutPlan() {
                 marketId: market?.id,
                 shippingAddressId: address?.id,
                 billingAddressId: address?.id,
+                // Re-sent with every re-quote (items, market, address); the server decides the discount.
+                ...(couponCode ? { couponCode } : {}),
             }
             : null
     const quoteQuery = useQuote(input)
@@ -49,7 +52,15 @@ export function useCheckoutPlan() {
         if (quote && market && quote.marketId !== market.id) marketActions.chooseManual(quote.marketId)
     }, [quote, market])
 
+    // The code was refused for this basket (expired, not for this market, …). Never
+    // dropped silently: the screen shows why and lets the buyer go on without it.
+    const couponRejected = quoteQuery.isError && !!couponCode && isCouponError(quoteQuery.error)
+
     return {
+        couponCode,
+        couponRejected,
+        /** The buyer agreed to continue without the code: re-quote without it. */
+        dropCoupon: () => checkoutActions.setCouponCode(null),
         address,
         addresses,
         addressesLoading: addressesQuery.isLoading,

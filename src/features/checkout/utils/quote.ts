@@ -3,6 +3,7 @@ import {
     CheckoutQuoteLine,
     CheckoutQuoteTotals,
     QuoteAvailability,
+    QuoteDiscount,
 } from '@/features/payments/types/payments'
 
 /** A quote read the same way whichever server answered. Money stays a decimal string. */
@@ -17,6 +18,8 @@ export interface BasketQuote {
     billingAddressRequired: boolean
     /** True when the server sent `lines` / `totals` (a multi-item server). */
     perLine: boolean
+    /** What a coupon and/or automatic offers took off; null when nothing was. */
+    discount: QuoteDiscount | null
 }
 
 const money = (n: number) => n.toFixed(2)
@@ -45,6 +48,7 @@ export function normalizeQuote(quote: CheckoutQuote): BasketQuote {
             availability: worst,
             billingAddressRequired: quote.billingAddressRequired,
             perLine: true,
+            discount: quote.discount ?? null,
         }
     }
 
@@ -59,6 +63,7 @@ export function normalizeQuote(quote: CheckoutQuote): BasketQuote {
         taxRate: quote.taxRate,
         taxAmount: quote.taxAmount,
         shippingAmount: quote.shippingAmount,
+        discountAmount: '0.00',
         lineTotal: quote.totalAmount,
         availability: quote.availability,
         unavailableReason: quote.unavailableReason,
@@ -77,7 +82,23 @@ export function normalizeQuote(quote: CheckoutQuote): BasketQuote {
         availability: quote.availability,
         billingAddressRequired: quote.billingAddressRequired,
         perLine: false,
+        discount: null,
     }
+}
+
+/** True when the server took something off (a money string that is not "0.00"). */
+export const hasAmount = (amount: string | null | undefined) => !!amount && Number(amount) !== 0
+
+/**
+ * How the discount row reads: "Discount · SPRING10" for a code, the offer's
+ * campaign key for an automatic one, else "Offer applied". Never computed: the
+ * amount next to it is the quote's `totals.discountAmount`.
+ */
+export function discountLabel(discount: QuoteDiscount | null | undefined): string {
+    if (!discount) return 'Discount'
+    const names = [...new Set(discount.applied.map((a) => a.couponCode ?? a.campaignKey).filter(Boolean))]
+    if (discount.couponCode && !names.includes(discount.couponCode)) names.unshift(discount.couponCode)
+    return names.length ? `Discount · ${names.join(' + ')}` : 'Offer applied'
 }
 
 /** The quote line for a basket line (same drop and variant), if the server priced it. */

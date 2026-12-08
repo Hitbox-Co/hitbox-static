@@ -19,6 +19,7 @@ import {
 } from '../components/CheckoutParts'
 import { AddressLines } from '../components/AddressLines'
 import { BasketItems } from '../components/BasketItems'
+import { CouponNotice } from '../components/CouponNotice'
 import { QuoteSummary } from '../components/QuoteSummary'
 import { Radio } from '../components/Radio'
 import { useCheckoutItems } from '../hooks/useCheckoutItem'
@@ -125,7 +126,9 @@ export default function DeliveryScreen() {
             </View>
 
             {plan.quoteLoading && <ActivityIndicator color="#2563eb" />}
-            {plan.quoteError != null && (
+            {plan.couponRejected && plan.couponCode ? (
+                <CouponNotice code={plan.couponCode} error={plan.quoteError} onContinueWithout={plan.dropCoupon} />
+            ) : plan.quoteError != null && (
                 <View className="items-start gap-3">
                     <Text className="font-syne text-xs text-[#dc2626]">{paymentErrorMessage(plan.quoteError, nameOf)}</Text>
                     {apiErrorCode(plan.quoteError) === 'ORDERS_NO_PRICE' && <ChangeRegionButton />}
