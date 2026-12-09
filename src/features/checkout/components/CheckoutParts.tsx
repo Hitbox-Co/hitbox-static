@@ -284,14 +284,17 @@ export function PrimaryAction({
     onPress,
     disabled,
     animated,
+    doneLabel,
 }: {
     label: string
     onPress: () => void
     disabled?: boolean
     /** Step buttons (Checkout, Continue to review): plays the `StepButton` "go" before moving on. */
     animated?: boolean
+    /** With `animated`: what the button says once tapped (default "Let's go"). */
+    doneLabel?: string
 }) {
-    if (animated) return <StepButton label={label} onPress={onPress} disabled={disabled} />
+    if (animated) return <StepButton label={label} doneLabel={doneLabel} onPress={onPress} disabled={disabled} />
     return (
         <TouchableOpacity
             accessibilityRole="button"

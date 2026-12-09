@@ -50,6 +50,7 @@ export default function DeliveryScreen() {
                 <>
                     <PrimaryAction
                         animated
+                        doneLabel="Almost there"
                         label="Continue to review"
                         disabled={!canContinue}
                         onPress={() => router.push('/checkout/review' as never)}

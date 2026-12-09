@@ -32,7 +32,18 @@ const BURST_COUNT = 10
  * then `onPress` runs and the next screen slides in. A second tap while it plays
  * is ignored. With Reduce Motion on, it moves on at once.
  */
-export function StepButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+export function StepButton({
+    label,
+    doneLabel = "Let's go",
+    onPress,
+    disabled,
+}: {
+    label: string
+    /** What the button says once tapped, e.g. "Let's go" or "Almost there". */
+    doneLabel?: string
+    onPress: () => void
+    disabled?: boolean
+}) {
     const reduced = useReducedMotion()
     const press = useSharedValue(1)
     const wave = useSharedValue(0)
@@ -144,7 +155,7 @@ export function StepButton({ label, onPress, disabled }: { label: string; onPres
                     </Animated.View>
                     <Animated.View pointerEvents="none" style={[{ position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 8 }, checkStyle]}>
                         <Check size={18} color="#fff" strokeWidth={3} />
-                        <Text className="font-syne-bold text-sm text-white">{"Let's go"}</Text>
+                        <Text className="font-syne-bold text-sm text-white">{doneLabel}</Text>
                     </Animated.View>
                 </Pressable>
             </Animated.View>
