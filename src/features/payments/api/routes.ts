@@ -10,6 +10,8 @@ export const PAYMENT_ROUTES = {
     validateCoupon: '/api/v1/coupons/validate',
     /** GET — codes assigned to this buyer that are still usable. Public codes are never listed. */
     availableCoupons: '/api/v1/coupons/available',
+    /** GET — public codes plus the buyer's own, live and valid in that market (with their rules). */
+    marketCoupons: (marketId: string) => `/api/v1/coupons?marketId=${encodeURIComponent(marketId)}`,
     /** GET `{ code, valid, reason }` | null · PUT `{ code }` · DELETE — the code remembered on the cart. */
     cartCoupon: '/api/v1/cart/coupon',
     /** POST — the price breakdown before paying; no hold, no Stripe call. */
@@ -35,6 +37,7 @@ export const couponKeys = {
     all: ['coupons'] as const,
     cart: ['coupons', 'cart'] as const,
     available: ['coupons', 'available'] as const,
+    market: (marketId: string | undefined) => ['coupons', 'market', marketId ?? null] as const,
 }
 
 export const refundKeys = {

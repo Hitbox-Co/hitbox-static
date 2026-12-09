@@ -3,11 +3,11 @@ import React from 'react'
 import { ActivityIndicator, Modal, Pressable, Text, TouchableOpacity, View } from 'react-native'
 
 import { couponErrorMessage } from '@/features/payments/api/couponErrors'
-import { AvailableCoupon } from '@/features/payments/types/payments'
+import { CouponOffer } from '@/features/payments/types/payments'
 import { OfferCheck } from '../hooks/useOfferEligibility'
 import { formatMoney } from '../utils/money'
 import { hasAmount } from '../utils/quote'
-import { minimumOrderText, offerExpiryText, offerValueText } from '../utils/offers'
+import { minimumOrderText, offerExpiryText, offerRules, offerValueText } from '../utils/offers'
 
 /**
  * The rules of one of the buyer's offers, opened from "Your offers". Shows what
@@ -24,7 +24,7 @@ export function OfferRulesSheet({
     onApply,
     onClose,
 }: {
-    offer: AvailableCoupon | null
+    offer: CouponOffer | null
     check: OfferCheck | undefined
     /** The cart's market currency, for a minimum order amount. */
     currency: string | undefined
@@ -55,12 +55,19 @@ export function OfferRulesSheet({
                         </View>
                     </View>
 
+                    {offer.description ? (
+                        <Text className="font-syne text-[12px] leading-[18px] text-[#374151]">{offer.description}</Text>
+                    ) : null}
+
                     <View className="gap-2 rounded-lg border border-[#e5e7eb] bg-[#f9fafb] p-3">
                         <Text className="font-syne-bold text-xs text-[#111827]">Rules</Text>
                         {value && <Rule text={value} />}
+                        {offerRules(offer, currency).map((rule) => (
+                            <Rule key={rule} text={rule} />
+                        ))}
                         {expiry && <Rule text={expiry} />}
                         <Rule text="One code per order. It is checked again when you pay." />
-                        <Rule text="Other conditions (minimum order, items, region) are checked against your cart below." />
+                        <Rule text="Whether it works for your cart is checked below." />
                     </View>
 
                     <View className="gap-1">

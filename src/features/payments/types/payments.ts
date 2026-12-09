@@ -177,6 +177,30 @@ export interface AvailableCoupon {
     expiresAt: string | null
 }
 
+/**
+ * One item of `GET /coupons?marketId=`: a code the admin made public, or one
+ * assigned to this buyer, live and valid in that market. Basket rules
+ * (`minOrderMinor`, targets) are SHOWN, not enforced: whether it works for the
+ * cart is still the server's quote. Amounts are minor units (paise, cents).
+ */
+export interface MarketCoupon extends AvailableCoupon {
+    description: string | null
+    /** ORDER, or a narrower scope (some drops, artists, collections…). */
+    scope: string
+    /** FIXED_AMOUNT only: the amount off in this market, with `currency`. */
+    fixedMinor: number | null
+    currency: string | null
+    maxDiscountMinor: number | null
+    minOrderMinor: number | null
+    firstOrderOnly: boolean
+    newUserOnly: boolean
+    /** Assigned to this buyer (not a public code). */
+    assignedToYou: boolean
+}
+
+/** What "Your offers" lists: a region coupon, or an assigned one without the rule fields. */
+export type CouponOffer = AvailableCoupon & Partial<Omit<MarketCoupon, keyof AvailableCoupon>>
+
 /** The result of checkout and resume. */
 export interface CheckoutView {
     orderId: string

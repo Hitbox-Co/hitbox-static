@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useApi } from '@/lib/api'
 import { retryAuthAware } from '@/lib/queries'
-import { AvailableCoupon, CartCoupon, CheckoutQuoteInput, CouponValidation } from '../types/payments'
+import { AvailableCoupon, CartCoupon, CheckoutQuoteInput, CouponValidation, MarketCoupon } from '../types/payments'
 import { couponKeys, PAYMENT_ROUTES } from './routes'
 
 /**
@@ -39,6 +39,23 @@ export function useAvailableCoupons() {
         queryKey: couponKeys.available,
         queryFn: async () => (await api.get<AvailableCoupon[]>(PAYMENT_ROUTES.availableCoupons)) ?? [],
         enabled: !!isSignedIn,
+        retry: noRetryOn429,
+        staleTime: 1000 * 60,
+    })
+}
+
+/**
+ * GET /api/v1/coupons?marketId= 🔒 — the codes a buyer can pick from in their
+ * region: public ones plus their own, live and valid in that market, with their
+ * rules. Re-asked when the market changes (it is in the key).
+ */
+export function useMarketCoupons(marketId: string | undefined) {
+    const api = useApi()
+    const { isSignedIn } = useAuth()
+    return useQuery({
+        queryKey: couponKeys.market(marketId),
+        queryFn: async () => (await api.get<MarketCoupon[]>(PAYMENT_ROUTES.marketCoupons(marketId!))) ?? [],
+        enabled: !!isSignedIn && !!marketId,
         retry: noRetryOn429,
         staleTime: 1000 * 60,
     })

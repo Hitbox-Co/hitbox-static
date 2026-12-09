@@ -1,5 +1,5 @@
 import { ApiRequestError } from '@/lib/api'
-import { AvailableCoupon } from '@/features/payments/types/payments'
+import { CouponOffer } from '@/features/payments/types/payments'
 import { formatMoney } from './money'
 
 /**
@@ -8,13 +8,15 @@ import { formatMoney } from './money'
  * cart, and what it takes off, is the server's quote (`useOfferEligibility`).
  */
 
-/** What an offer gives, from its `type` and the server's `percentBps`; null when the list does not say. */
-export function offerValueText(offer: Pick<AvailableCoupon, 'type' | 'percentBps'>): string | null {
+/** What an offer gives, from the server's `type`, `percentBps` and (fixed) `fixedMinor`; null when the list does not say. */
+export function offerValueText(offer: Pick<CouponOffer, 'type' | 'percentBps' | 'fixedMinor' | 'currency'>): string | null {
     switch (offer.type) {
         case 'PERCENTAGE':
             return offer.percentBps != null ? `${trimZeros(offer.percentBps / 100)}% off` : 'Percentage off'
         case 'FIXED_AMOUNT':
-            return 'Amount off your order'
+            return offer.fixedMinor != null && offer.currency
+                ? `${minorToMoney(offer.fixedMinor, offer.currency)} off`
+                : 'Amount off your order'
         case 'FREE_SHIPPING':
             return 'Free delivery'
         default:
@@ -38,7 +40,30 @@ export function minimumOrderText(err: unknown, currency: string | undefined): st
     if (!(err instanceof ApiRequestError) || err.error.code !== 'MINIMUM_ORDER_NOT_MET' || !currency) return null
     const minor = (err.error.details as { minimumMinor?: unknown } | undefined)?.minimumMinor
     if (typeof minor !== 'number' || !Number.isFinite(minor)) return null
-    return `Minimum order ${formatMoney(minor / 10 ** minorDigits(currency), currency)}`
+    return `Minimum order ${minorToMoney(minor, currency)}`
+}
+
+/** Minor units from the server (paise, cents) as money: 1000000 INR → "₹10,000.00". */
+export function minorToMoney(minor: number, currency: string): string {
+    return formatMoney(minor / 10 ** minorDigits(currency), currency)
+}
+
+/**
+ * A region coupon's rules as the server listed them (`GET /coupons?marketId=`),
+ * one sentence each. They are shown, not enforced here: the server's quote decides
+ * whether the code works for the cart. `fallbackCurrency` (the market's) prices a
+ * minimum or cap when the coupon itself has no market currency.
+ */
+export function offerRules(offer: CouponOffer, fallbackCurrency: string | undefined): string[] {
+    const currency = offer.currency ?? fallbackCurrency
+    const rules: string[] = []
+    if (offer.maxDiscountMinor != null && currency) rules.push(`Takes off at most ${minorToMoney(offer.maxDiscountMinor, currency)}.`)
+    if (offer.minOrderMinor != null && currency) rules.push(`Minimum order ${minorToMoney(offer.minOrderMinor, currency)}.`)
+    if (offer.scope && offer.scope !== 'ORDER') rules.push('Only on some items (selected drops, artists or collections).')
+    if (offer.firstOrderOnly) rules.push('Only for your first order.')
+    if (offer.newUserOnly) rules.push('Only for new customers.')
+    if (offer.assignedToYou) rules.push('Given to your account only.')
+    return rules
 }
 
 /** Decimal places of a currency (INR/USD 2, JPY 0), for turning minor units into an amount. */

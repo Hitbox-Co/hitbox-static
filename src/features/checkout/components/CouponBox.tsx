@@ -6,6 +6,7 @@ import {
     useApplyCartCoupon,
     useAvailableCoupons,
     useCartCoupon,
+    useMarketCoupons,
     useRemoveCartCoupon,
     useValidateCoupon,
 } from '@/features/payments/api/coupons'
@@ -16,8 +17,7 @@ import {
     isCouponRateLimited,
 } from '@/features/payments/api/couponErrors'
 import { useActiveMarket } from '@/features/market/hooks/useActiveMarket'
-import { AvailableCoupon, CheckoutQuoteInput } from '@/features/payments/types/payments'
-import { PUBLIC_COUPONS } from '../data/publicCoupons'
+import { CheckoutQuoteInput, CouponOffer } from '@/features/payments/types/payments'
 import { OfferCheck, useOfferEligibility } from '../hooks/useOfferEligibility'
 import { offerValueText } from '../utils/offers'
 import { GroupedCard, SectionHeading } from './CheckoutParts'
@@ -32,6 +32,11 @@ import { OfferRulesSheet } from './OfferRulesSheet'
  * shown from here: each order below shows the server's quote with the code.
  * A stored code that stops working (`GET /cart/coupon` → `valid: false`) stays
  * visible with its reason until the buyer removes or replaces it.
+ *
+ * "Available coupons" lists the codes for the buyer's region
+ * (`GET /coupons?marketId=`: public ones plus their own) and any other code
+ * assigned to them (`GET /coupons/available`). Each is checked against the cart
+ * by the server; only an eligible one can be applied, from its rules popup.
  */
 export function CouponBox({ baskets }: { baskets: CheckoutQuoteInput[] }) {
     const cartCoupon = useCartCoupon()
@@ -42,8 +47,9 @@ export function CouponBox({ baskets }: { baskets: CheckoutQuoteInput[] }) {
     const [text, setText] = useState('')
     const [error, setError] = useState<string | null>(null)
     const [checking, setChecking] = useState(false)
-    const [openOffer, setOpenOffer] = useState<AvailableCoupon | null>(null)
+    const [openOffer, setOpenOffer] = useState<CouponOffer | null>(null)
     const { market } = useActiveMarket()
+    const regionCoupons = useMarketCoupons(market?.id)
 
     const stored = cartCoupon.data ?? null
     const busy = checking || apply.isPending || remove.isPending
@@ -91,8 +97,8 @@ export function CouponBox({ baskets }: { baskets: CheckoutQuoteInput[] }) {
         remove.mutate(undefined, { onError: (err) => setError(couponErrorMessage(err)) })
     }
 
-    // The buyer's own coupons first, then the public ones (never the same code twice).
-    const offers = [...(available.data ?? []), ...PUBLIC_COUPONS]
+    // The region's list first (it carries the rules), then any other code assigned to the buyer; never the same code twice.
+    const offers: CouponOffer[] = [...(regionCoupons.data ?? []), ...(available.data ?? [])]
         .filter((o, i, all) => all.findIndex((x) => x.code === o.code) === i)
         .filter((o) => o.code !== stored?.code)
     // The server's answer per offer for this cart; only an eligible one can be applied.
@@ -100,9 +106,12 @@ export function CouponBox({ baskets }: { baskets: CheckoutQuoteInput[] }) {
     // Never hide a failed read: a stored code that cannot be loaded must not just vanish.
     const loadError = cartCoupon.isError
         ? `Couldn't load the code saved on your cart. ${couponErrorMessage(cartCoupon.error)}`
-        : available.isError
-            ? `Couldn't load your offers. ${couponErrorMessage(available.error)}`
-            : null
+        : regionCoupons.isError
+            ? `Couldn't load the coupons for your region. ${couponErrorMessage(regionCoupons.error)}`
+            : available.isError
+                ? `Couldn't load your offers. ${couponErrorMessage(available.error)}`
+                : null
+    const listLoaded = available.isSuccess && (regionCoupons.isSuccess || !market?.id)
 
     return (
         <GroupedCard className="gap-3">
@@ -178,6 +187,7 @@ export function CouponBox({ baskets }: { baskets: CheckoutQuoteInput[] }) {
                     accessibilityRole="button"
                     onPress={() => {
                         if (cartCoupon.isError) void cartCoupon.refetch()
+                        if (regionCoupons.isError) void regionCoupons.refetch()
                         if (available.isError) void available.refetch()
                     }}
                 >
@@ -187,7 +197,7 @@ export function CouponBox({ baskets }: { baskets: CheckoutQuoteInput[] }) {
 
             {offers.length > 0 && (
                 <View className="gap-2">
-                    <Text className="font-syne-bold text-[11px] text-[#111827]">Your offers</Text>
+                    <Text className="font-syne-bold text-[11px] text-[#111827]">Available coupons</Text>
                     {offers.map((offer) => (
                         <OfferRow
                             key={offer.code}
@@ -199,13 +209,13 @@ export function CouponBox({ baskets }: { baskets: CheckoutQuoteInput[] }) {
                             }}
                         />
                     ))}
-                    <Text className="font-syne text-[10px] leading-[14px] text-[#9ca3af]">Tap an offer to see its rules.</Text>
+                    <Text className="font-syne text-[10px] leading-[14px] text-[#9ca3af]">Tap a coupon to see its rules.</Text>
                 </View>
             )}
 
-            {/* Loaded and empty: say so, so the section never looks broken. Only codes assigned to this account are listed. */}
-            {available.isSuccess && offers.length === 0 && !stored && (
-                <Text className="font-syne text-[11px] leading-[16px] text-[#9ca3af]">No offers on your account right now.</Text>
+            {/* Loaded and empty: say so, so the section never looks broken. */}
+            {listLoaded && offers.length === 0 && !stored && (
+                <Text className="font-syne text-[11px] leading-[16px] text-[#9ca3af]">No coupons available in your region right now.</Text>
             )}
 
             <OfferRulesSheet
@@ -227,7 +237,7 @@ export function CouponBox({ baskets }: { baskets: CheckoutQuoteInput[] }) {
  * blue; anything else is shown greyed with "Not for this cart", never hidden.
  * Tapping either opens its rules; only the popup of an eligible one can apply it.
  */
-function OfferRow({ offer, check, onPress }: { offer: AvailableCoupon; check: OfferCheck | undefined; onPress: () => void }) {
+function OfferRow({ offer, check, onPress }: { offer: CouponOffer; check: OfferCheck | undefined; onPress: () => void }) {
     const eligible = check?.status === 'eligible'
     const value = offerValueText(offer)
     const status = !check || check.status === 'checking' ? null : eligible ? 'Eligible' : check.status === 'ineligible' ? 'Not for this cart' : 'Tap to see'
@@ -240,7 +250,12 @@ function OfferRow({ offer, check, onPress }: { offer: AvailableCoupon; check: Of
         >
             <TicketPercent size={18} color={eligible ? '#2563eb' : '#9ca3af'} />
             <View className="flex-1">
-                <Text className={`font-syne-bold text-xs ${eligible ? 'text-[#2563eb]' : 'text-[#6b7280]'}`}>{offer.code}</Text>
+                <View className="flex-row items-center gap-2">
+                    <Text className={`font-syne-bold text-xs ${eligible ? 'text-[#2563eb]' : 'text-[#6b7280]'}`}>{offer.code}</Text>
+                    {offer.assignedToYou ? (
+                        <Text className="rounded-full bg-[#dbeafe] px-2 py-[1px] font-syne-bold text-[9px] text-[#2563eb]">FOR YOU</Text>
+                    ) : null}
+                </View>
                 {offer.name || value ? (
                     <Text className="font-syne text-[10px] text-[#6b7280]" numberOfLines={1}>
                         {[offer.name, value].filter(Boolean).join(' · ')}

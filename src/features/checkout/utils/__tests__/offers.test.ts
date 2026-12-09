@@ -1,5 +1,5 @@
 import { ApiRequestError } from '@/lib/api'
-import { minimumOrderText, minorDigits, offerExpiryText, offerValueText } from '../offers'
+import { minimumOrderText, minorDigits, offerExpiryText, offerRules, offerValueText } from '../offers'
 
 describe('offerValueText', () => {
   it("shows the server's percentage, never a computed amount", () => {
@@ -10,6 +10,7 @@ describe('offerValueText', () => {
 
   it('names the other kinds and says nothing for an unknown one', () => {
     expect(offerValueText({ type: 'FIXED_AMOUNT', percentBps: null })).toBe('Amount off your order')
+    expect(offerValueText({ type: 'FIXED_AMOUNT', percentBps: null, fixedMinor: 20000, currency: 'INR' })).toBe('₹200.00 off')
     expect(offerValueText({ type: 'FREE_SHIPPING', percentBps: null })).toBe('Free delivery')
     expect(offerValueText({ type: 'SOMETHING_NEW', percentBps: null })).toBeNull()
   })
@@ -39,5 +40,27 @@ describe('minimumOrderText', () => {
   it('knows a currency without cents', () => {
     expect(minorDigits('INR')).toBe(2)
     expect(minorDigits('JPY')).toBe(0)
+  })
+})
+
+describe('offerRules', () => {
+  const base = { code: 'SPRING10', name: 'Spring', type: 'PERCENTAGE', percentBps: 1000, expiresAt: null }
+
+  it("reads the region list's rules, in the market's currency when the coupon has none", () => {
+    expect(
+      offerRules({ ...base, scope: 'PRODUCT', currency: null, maxDiscountMinor: 50000, minOrderMinor: 200000, firstOrderOnly: true, newUserOnly: true, assignedToYou: true }, 'INR'),
+    ).toEqual([
+      'Takes off at most ₹500.00.',
+      'Minimum order ₹2,000.00.',
+      'Only on some items (selected drops, artists or collections).',
+      'Only for your first order.',
+      'Only for new customers.',
+      'Given to your account only.',
+    ])
+  })
+
+  it('has nothing extra for a plain order-wide code, or one from the assigned list without rule fields', () => {
+    expect(offerRules({ ...base, scope: 'ORDER', maxDiscountMinor: null, minOrderMinor: null, firstOrderOnly: false, newUserOnly: false, assignedToYou: false }, 'INR')).toEqual([])
+    expect(offerRules(base, 'INR')).toEqual([])
   })
 })
