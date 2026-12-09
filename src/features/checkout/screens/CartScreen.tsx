@@ -384,7 +384,7 @@ function GroupCheckout({
                     {`One order can hold up to ${MAX_ORDER_LINES} different drops. Remove some to check out.`}
                 </Text>
             )}
-            <PrimaryAction label={checkoutLabel} onPress={() => onCheckout(priced.appliedCode)} disabled={checkoutDisabled} />
+            <PrimaryAction animated label={checkoutLabel} onPress={() => onCheckout(priced.appliedCode)} disabled={checkoutDisabled} />
         </View>
     )
 }

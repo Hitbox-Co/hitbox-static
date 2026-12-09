@@ -10,6 +10,7 @@ import { ProductRarity } from '@/features/products/types/product'
 import { CheckoutItem } from '../types/checkout'
 import { formatItemPrice } from '../utils/money'
 import { CartBagButton } from './CartBagButton'
+import { StepButton } from './StepButton'
 
 /* ------------------------------------------------------------------ */
 /* Page frame                                                          */
@@ -282,11 +283,15 @@ export function PrimaryAction({
     label,
     onPress,
     disabled,
+    animated,
 }: {
     label: string
     onPress: () => void
     disabled?: boolean
+    /** Step buttons (Checkout, Continue to review): plays the `StepButton` "go" before moving on. */
+    animated?: boolean
 }) {
+    if (animated) return <StepButton label={label} onPress={onPress} disabled={disabled} />
     return (
         <TouchableOpacity
             accessibilityRole="button"

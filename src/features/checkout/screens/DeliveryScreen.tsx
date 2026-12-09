@@ -49,6 +49,7 @@ export default function DeliveryScreen() {
             footer={
                 <>
                     <PrimaryAction
+                        animated
                         label="Continue to review"
                         disabled={!canContinue}
                         onPress={() => router.push('/checkout/review' as never)}
