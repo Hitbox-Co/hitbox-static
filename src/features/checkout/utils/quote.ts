@@ -106,6 +106,18 @@ export function discountLabel(discount: QuoteDiscount | null | undefined): strin
     return `Discount · ${codes.join(' + ')}${automatic ? ' + offer' : ''}`
 }
 
+/**
+ * Which automatic offer(s) are in the discount, as a read-only note under the row
+ * ("NEWYEAR2027"), shown as plain text under "Offer applied" so it reads as the
+ * offer's name, not a code to type (the reason `discountLabel` itself never names it). Coupon
+ * codes the buyer typed are already in the label, so only automatic offers appear.
+ */
+export function offerNote(discount: QuoteDiscount | null | undefined): string | undefined {
+    if (!discount) return undefined
+    const keys = [...new Set(discount.applied.filter((a) => !a.couponCode && a.campaignKey).map((a) => a.campaignKey))]
+    return keys.length > 0 ? keys.join(' + ') : undefined
+}
+
 /** The quote line for a basket line (same drop and variant), if the server priced it. */
 export function quoteLineFor(
     quote: BasketQuote | undefined,

@@ -39,7 +39,7 @@ import { usePriceView } from '@/features/market/hooks/usePriceView'
 import { BrandGroup, MAX_LINE_QUANTITY, MAX_ORDER_LINES, isMultiItem } from '../utils/basket'
 import { checkoutLinesOf, groupLabel, isCheckoutable, rowQuantity, rowsSubtotals } from '../utils/cart'
 import { formatMoney } from '../utils/money'
-import { discountLabel, hasAmount } from '../utils/quote'
+import { discountLabel, hasAmount, offerNote } from '../utils/quote'
 
 const subtotalText = (subtotals: { currency: string; amount: string }[]) =>
     subtotals.length ? subtotals.map((s) => formatMoney(s.amount, s.currency)).join(' + ') : '—'
@@ -362,7 +362,11 @@ function GroupCheckout({
             {basket && (
                 <>
                     {hasAmount(basket.totals.discountAmount) && (
-                        <AmountRow label={discountLabel(basket.discount)} value={`− ${money(basket.totals.discountAmount)}`} />
+                        <AmountRow
+                            label={discountLabel(basket.discount)}
+                            value={`− ${money(basket.totals.discountAmount)}`}
+                            note={offerNote(basket.discount)}
+                        />
                     )}
                     {hasAmount(basket.totals.shippingAmount) && <AmountRow label="Delivery" value={money(basket.totals.shippingAmount)} />}
                     {hasAmount(basket.totals.taxAmount) && <AmountRow label="Includes tax" value={money(basket.totals.taxAmount)} />}

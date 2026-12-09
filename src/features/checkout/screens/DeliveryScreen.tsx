@@ -49,9 +49,9 @@ export default function DeliveryScreen() {
             footer={
                 <>
                     <PrimaryAction
-                        label="Continue to payment"
+                        label="Continue to review"
                         disabled={!canContinue}
-                        onPress={() => router.push('/checkout/payment' as never)}
+                        onPress={() => router.push('/checkout/review' as never)}
                     />
                     <SecondaryLink label="Back to shopping" onPress={() => router.replace('/(tabs)/discover' as never)} />
                 </>

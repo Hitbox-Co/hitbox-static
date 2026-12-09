@@ -159,7 +159,7 @@ export default function ReviewScreen() {
                 </>
             }
         >
-            <CheckoutProgress stage={3} />
+            <CheckoutProgress stage={2} />
             <PageIntro title="Review & Pay" />
 
             <View className="gap-[10px]">
@@ -181,7 +181,7 @@ export default function ReviewScreen() {
                 </View>
                 <Divider />
                 <View className="gap-[10px]">
-                    <SectionHeading title="Payment" action="Change" onAction={() => router.push('/checkout/payment' as never)} />
+                    <SectionHeading title="Payment" />
                     <View className="flex-row items-center gap-3">
                         <payment.Icon size={18} color="#2563eb" />
                         <View className="gap-[2px]">

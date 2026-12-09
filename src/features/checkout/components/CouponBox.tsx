@@ -1,4 +1,4 @@
-import { TicketPercent, X } from 'lucide-react-native'
+import { ChevronRight, TicketPercent, X } from 'lucide-react-native'
 import React, { useState } from 'react'
 import { ActivityIndicator, Keyboard, Text, TextInput, TouchableOpacity, View } from 'react-native'
 
@@ -15,8 +15,13 @@ import {
     isCouponError,
     isCouponRateLimited,
 } from '@/features/payments/api/couponErrors'
-import { CheckoutQuoteInput } from '@/features/payments/types/payments'
+import { useActiveMarket } from '@/features/market/hooks/useActiveMarket'
+import { AvailableCoupon, CheckoutQuoteInput } from '@/features/payments/types/payments'
+import { PUBLIC_COUPONS } from '../data/publicCoupons'
+import { OfferCheck, useOfferEligibility } from '../hooks/useOfferEligibility'
+import { offerValueText } from '../utils/offers'
 import { GroupedCard, SectionHeading } from './CheckoutParts'
+import { OfferRulesSheet } from './OfferRulesSheet'
 
 /**
  * "Have a code?" on the cart (`payments-api.md`, Coupons and discounts).
@@ -37,12 +42,16 @@ export function CouponBox({ baskets }: { baskets: CheckoutQuoteInput[] }) {
     const [text, setText] = useState('')
     const [error, setError] = useState<string | null>(null)
     const [checking, setChecking] = useState(false)
+    const [openOffer, setOpenOffer] = useState<AvailableCoupon | null>(null)
+    const { market } = useActiveMarket()
 
     const stored = cartCoupon.data ?? null
     const busy = checking || apply.isPending || remove.isPending
 
-    const onApply = async () => {
-        const code = text.trim()
+    const onApply = () => applyCode(text.trim())
+
+    /** Typed or picked from "Your offers": the same server checks either way. */
+    const applyCode = async (code: string) => {
         if (!code || busy) return
         Keyboard.dismiss()
         setError(null)
@@ -69,6 +78,7 @@ export function CouponBox({ baskets }: { baskets: CheckoutQuoteInput[] }) {
             }
             await apply.mutateAsync(code)
             setText('')
+            setOpenOffer(null)
         } catch (err) {
             setError(couponErrorMessage(err))
         } finally {
@@ -81,7 +91,12 @@ export function CouponBox({ baskets }: { baskets: CheckoutQuoteInput[] }) {
         remove.mutate(undefined, { onError: (err) => setError(couponErrorMessage(err)) })
     }
 
-    const offers = (available.data ?? []).filter((o) => o.code !== stored?.code)
+    // The buyer's own coupons first, then the public ones (never the same code twice).
+    const offers = [...(available.data ?? []), ...PUBLIC_COUPONS]
+        .filter((o, i, all) => all.findIndex((x) => x.code === o.code) === i)
+        .filter((o) => o.code !== stored?.code)
+    // The server's answer per offer for this cart; only an eligible one can be applied.
+    const checks = useOfferEligibility(offers, baskets)
     // Never hide a failed read: a stored code that cannot be loaded must not just vanish.
     const loadError = cartCoupon.isError
         ? `Couldn't load the code saved on your cart. ${couponErrorMessage(cartCoupon.error)}`
@@ -173,25 +188,71 @@ export function CouponBox({ baskets }: { baskets: CheckoutQuoteInput[] }) {
             {offers.length > 0 && (
                 <View className="gap-2">
                     <Text className="font-syne-bold text-[11px] text-[#111827]">Your offers</Text>
-                    <View className="flex-row flex-wrap gap-2">
-                        {offers.map((offer) => (
-                            <TouchableOpacity
-                                key={offer.code}
-                                accessibilityRole="button"
-                                accessibilityLabel={`Use code ${offer.code}`}
-                                onPress={() => {
-                                    setText(offer.code)
-                                    setError(null)
-                                }}
-                                className="rounded-full border border-dashed border-[#93c5fd] bg-[#eff6ff] px-3 py-[6px]"
-                            >
-                                <Text className="font-syne-bold text-[11px] text-[#2563eb]">{offer.code}</Text>
-                                {offer.name ? <Text className="font-syne text-[10px] text-[#6b7280]">{offer.name}</Text> : null}
-                            </TouchableOpacity>
-                        ))}
-                    </View>
+                    {offers.map((offer) => (
+                        <OfferRow
+                            key={offer.code}
+                            offer={offer}
+                            check={checks[offer.code]}
+                            onPress={() => {
+                                setError(null)
+                                setOpenOffer(offer)
+                            }}
+                        />
+                    ))}
+                    <Text className="font-syne text-[10px] leading-[14px] text-[#9ca3af]">Tap an offer to see its rules.</Text>
                 </View>
             )}
+
+            {/* Loaded and empty: say so, so the section never looks broken. Only codes assigned to this account are listed. */}
+            {available.isSuccess && offers.length === 0 && !stored && (
+                <Text className="font-syne text-[11px] leading-[16px] text-[#9ca3af]">No offers on your account right now.</Text>
+            )}
+
+            <OfferRulesSheet
+                offer={openOffer}
+                check={openOffer ? checks[openOffer.code] : undefined}
+                currency={market?.currency}
+                applying={checking || apply.isPending}
+                onApply={(code) => void applyCode(code)}
+                // A refusal from Apply shows inside the popup, not hidden behind it.
+                error={error}
+                onClose={() => setOpenOffer(null)}
+            />
         </GroupedCard>
+    )
+}
+
+/**
+ * One of the buyer's offers. Eligible (the server quoted the cart with it) reads
+ * blue; anything else is shown greyed with "Not for this cart", never hidden.
+ * Tapping either opens its rules; only the popup of an eligible one can apply it.
+ */
+function OfferRow({ offer, check, onPress }: { offer: AvailableCoupon; check: OfferCheck | undefined; onPress: () => void }) {
+    const eligible = check?.status === 'eligible'
+    const value = offerValueText(offer)
+    const status = !check || check.status === 'checking' ? null : eligible ? 'Eligible' : check.status === 'ineligible' ? 'Not for this cart' : 'Tap to see'
+    return (
+        <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Offer ${offer.code}${status ? `, ${status}` : ''}. Show rules`}
+            onPress={onPress}
+            className={`flex-row items-center gap-3 rounded-lg border border-dashed px-3 py-[10px] ${eligible ? 'border-[#93c5fd] bg-[#eff6ff]' : 'border-[#e5e7eb] bg-[#f9fafb]'}`}
+        >
+            <TicketPercent size={18} color={eligible ? '#2563eb' : '#9ca3af'} />
+            <View className="flex-1">
+                <Text className={`font-syne-bold text-xs ${eligible ? 'text-[#2563eb]' : 'text-[#6b7280]'}`}>{offer.code}</Text>
+                {offer.name || value ? (
+                    <Text className="font-syne text-[10px] text-[#6b7280]" numberOfLines={1}>
+                        {[offer.name, value].filter(Boolean).join(' · ')}
+                    </Text>
+                ) : null}
+            </View>
+            {status ? (
+                <Text className={`font-syne-semibold text-[10px] ${eligible ? 'text-[#2563eb]' : 'text-[#9ca3af]'}`}>{status}</Text>
+            ) : (
+                <ActivityIndicator size="small" color="#93c5fd" />
+            )}
+            <ChevronRight size={14} color="#9ca3af" />
+        </TouchableOpacity>
     )
 }

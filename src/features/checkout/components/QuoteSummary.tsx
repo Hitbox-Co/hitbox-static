@@ -4,7 +4,7 @@ import { Text, View } from 'react-native'
 import { NameOf } from '@/features/payments/api/errors'
 import { CheckoutQuote, CheckoutQuoteLine, QuoteUnavailableReason } from '@/features/payments/types/payments'
 import { formatMoney } from '../utils/money'
-import { BasketQuote, discountLabel, hasAmount, normalizeQuote } from '../utils/quote'
+import { BasketQuote, discountLabel, hasAmount, normalizeQuote, offerNote } from '../utils/quote'
 import { AmountRow, Divider, TotalRow } from './CheckoutParts'
 
 const TAX_NAME: Record<string, string> = { GST: 'GST', SALES_TAX: 'sales tax', EXEMPT: 'tax' }
@@ -96,7 +96,11 @@ export function QuoteSummary({ quote, nameOf }: { quote: CheckoutQuote; nameOf?:
             {Number(totals.taxAmount) > 0 && <AmountRow label="Includes tax" value={money(totals.taxAmount)} />}
             {Number(totals.shippingAmount) > 0 && <AmountRow label="Delivery" value={money(totals.shippingAmount)} />}
             {hasAmount(totals.discountAmount) && (
-                <AmountRow label={discountLabel(basket.discount)} value={`− ${money(totals.discountAmount)}`} />
+                <AmountRow
+                    label={discountLabel(basket.discount)}
+                    value={`− ${money(totals.discountAmount)}`}
+                    note={offerNote(basket.discount)}
+                />
             )}
             <Divider />
             <TotalRow label={`Total · ${quote.currency}`} value={money(totals.totalAmount)} />

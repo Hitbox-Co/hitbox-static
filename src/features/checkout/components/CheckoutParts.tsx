@@ -81,10 +81,10 @@ export function CheckoutShell({
 /* Headings                                                            */
 /* ------------------------------------------------------------------ */
 
-const STAGES = ['Delivery', 'Payment', 'Review']
+const STAGES = ['Delivery', 'Review']
 
 /** Three-stage progress: lines up to and including `stage` are blue. */
-export function CheckoutProgress({ stage }: { stage: 1 | 2 | 3 }) {
+export function CheckoutProgress({ stage }: { stage: 1 | 2 }) {
     return (
         <View className="flex-row gap-2">
             {STAGES.map((label, i) => {
@@ -223,15 +223,23 @@ export function AmountRow({
     label,
     value,
     dark = false,
+    note,
 }: {
     label: string
     value: string
     dark?: boolean
+    /** Small read-only line under the row, e.g. which offer was applied. */
+    note?: string
 }) {
     return (
-        <View className="flex-row items-center justify-between">
-            <Text className={`font-syne text-xs ${dark ? 'text-[#9ca3af]' : 'text-[#6b7280]'}`}>{label}</Text>
-            <Text className={`font-syne-medium text-xs ${dark ? 'text-white' : 'text-[#111827]'}`}>{value}</Text>
+        <View>
+            <View className="flex-row items-center justify-between">
+                <Text className={`font-syne text-xs ${dark ? 'text-[#9ca3af]' : 'text-[#6b7280]'}`}>{label}</Text>
+                <Text className={`font-syne-medium text-xs ${dark ? 'text-white' : 'text-[#111827]'}`}>{value}</Text>
+            </View>
+            {note ? (
+                <Text className={`mt-0.5 font-syne text-[11px] leading-[15px] ${dark ? 'text-[#9ca3af]' : 'text-[#2563eb]'}`}>{note}</Text>
+            ) : null}
         </View>
     )
 }
