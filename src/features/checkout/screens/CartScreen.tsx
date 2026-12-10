@@ -22,7 +22,6 @@ import {
     RewardsBox,
     SecondaryLink,
     SectionHeading,
-    TotalRow,
 } from '../components/CheckoutParts'
 import { WishlistHeaderButton } from '@/features/wishlist/components/WishlistHeaderButton'
 import { useCartBrandGroups } from '../hooks/useCartBrandGroups'
@@ -123,7 +122,7 @@ export default function CartScreen() {
         )
     }
 
-    const { items, summary } = cart.data
+    const { items } = cart.data
 
     if (items.length === 0) {
         return (
@@ -181,8 +180,6 @@ export default function CartScreen() {
     }
 
     const unitCount = items.reduce((n, r) => n + rowQuantity(r), 0)
-    // One line per currency: two appear when some rows are priced in another market.
-    const subtotalLabel = `Subtotal · ${summary.purchasableCount} item${summary.purchasableCount === 1 ? '' : 's'}`
 
     const pendingPoints = items.reduce(
         (sum, item) => sum + (item.product?.isPurchasable ? (item.product.rewardPoints ?? 0) * rowQuantity(item) : 0),
@@ -203,14 +200,11 @@ export default function CartScreen() {
             headerRight={<WishlistHeaderButton />}
             footer={
                 <>
-                    <View className="w-full">
-                        <TotalRow label="Subtotal" value={subtotalText(summary.subtotals)} />
-                    </View>
-                    <Text className="w-full font-syne text-[10px] leading-[14px] text-[#6b7280]">
-                        {severalOrders
-                            ? 'Items from different brands are paid for as separate orders — use Checkout on each.'
-                            : 'Everything you can buy here is paid for in one order.'}
-                    </Text>
+                    {severalOrders && (
+                        <Text className="w-full font-syne text-[10px] leading-[14px] text-[#6b7280]">
+                            Items from different brands are paid for as separate orders — use Checkout on each.
+                        </Text>
+                    )}
                     <SecondaryLink label="Continue shopping" onPress={() => router.replace('/(tabs)/discover' as never)} />
                 </>
             }
@@ -293,29 +287,6 @@ export default function CartScreen() {
             </View>
 
             <CouponBox baskets={couponBaskets} />
-
-            <GroupedCard>
-                <SectionHeading title="Order summary" />
-                {summary.subtotals.length ? (
-                    summary.subtotals.map((s, i) => (
-                        <AmountRow
-                            key={s.currency}
-                            label={i === 0 ? subtotalLabel : `And in ${s.currency}`}
-                            value={formatMoney(s.amount, s.currency)}
-                        />
-                    ))
-                ) : (
-                    <AmountRow label={subtotalLabel} value="—" />
-                )}
-                {summary.subtotals.length > 1 && (
-                    <Text className="font-syne text-[11px] leading-[16px] text-[#d97706]">
-                        Some drops are not sold in your market, so they are priced in another currency.
-                    </Text>
-                )}
-                <Text className="font-syne text-[11px] leading-[16px] text-[#6b7280]">
-                    Prices include tax. Delivery is added at checkout. Prices are the current ones and can change.
-                </Text>
-            </GroupedCard>
 
             {points && <RewardsBox title={`${points} pending with these purchases`} caption="Awarded after successful payment." />}
         </CheckoutShell>
