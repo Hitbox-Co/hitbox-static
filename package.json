@@ -161,7 +161,6 @@
     },
     "compression": "^1.8.2",
     "postcss": "^8.5.23",
-    "glob@^13.0.0": "^14.0.6",
     "jayson": {
       "uuid": "^11.1.1"
     },
@@ -170,7 +169,9 @@
     },
     "xcode": {
       "uuid": "^11.1.1"
-    }
+    },
+    "glob": "^14.0.6",
+    "postcss-selector-parser": "^6.1.5"
   },
   "private": true
 }
