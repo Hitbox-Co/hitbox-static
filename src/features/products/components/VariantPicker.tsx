@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 
 import { ProductVariant, ProductVariantOption } from "../types/product";
@@ -12,6 +12,10 @@ interface VariantPickerProps {
 }
 
 const isColour = (dimension: string) => /^colou?r$/i.test(dimension);
+
+/** One pick per dimension for a chosen variant (none when nothing is chosen). */
+const picksOf = (variants: ProductVariant[], chosenId: string | null): Record<string, string> =>
+  Object.fromEntries((variants.find((v) => v.id === chosenId)?.options ?? []).map((o) => [o.dimension, o.value]));
 
 /** One pickable value of a dimension ("M", "Lilac"), de-duplicated across variants. */
 interface Choice {
@@ -32,7 +36,12 @@ interface Choice {
  * `options` fall back to one chip per variant `label`.
  */
 export default function VariantPicker({ variants, chosenId, onChange }: VariantPickerProps) {
-  const [picks, setPicks] = useState<Record<string, string>>({});
+  const [picks, setPicks] = useState<Record<string, string>>(() => picksOf(variants, chosenId));
+  // The same choice can be made in another picker (the page and its option sheet):
+  // show a variant chosen elsewhere as this picker's picks too.
+  useEffect(() => {
+    if (chosenId) setPicks(picksOf(variants, chosenId));
+  }, [chosenId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Dimensions in the order the variants list them, each with its distinct values.
   const dimensions: { dimension: string; choices: Choice[] }[] = [];

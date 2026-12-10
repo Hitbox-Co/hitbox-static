@@ -52,6 +52,7 @@ import RewardTeaserCard from "@/features/rewards/components/RewardTeaserCard";
 import CollectedDropButton from "@/features/rewards/components/CollectedDropButton";
 import SuggestedProducts from "../components/SuggestedProducts";
 import VariantPicker from "../components/VariantPicker";
+import VariantSheet from "../components/VariantSheet";
 import { RARITY_STYLES } from "../utils/rarity";
 
 interface TourScreenProps {
@@ -94,6 +95,8 @@ export default function TourScreen({ tourId }: TourScreenProps) {
   const addMutation = useAddToCart();
   const [variantId, setVariantId] = useState<string | null>(null);
   const [askSignIn, setAskSignIn] = useState(false);
+  // Add to Cart / Buy Now pressed with no size or colour picked: the sheet to pick one.
+  const [chooseFor, setChooseFor] = useState<"cart" | "buy" | null>(null);
   // What the buyer was doing when sign-in interrupted them, to resume afterwards.
   const pendingAction = useRef<"cart" | "buy" | "save" | null>(null);
 
@@ -106,7 +109,7 @@ export default function TourScreen({ tourId }: TourScreenProps) {
   const canProceed = (action: "cart" | "buy") => {
     if (!product) return false;
     if (variantRequired && !chosenVariant) {
-      Alert.alert("Choose an option", "Pick a size or colour first.");
+      setChooseFor(action);
       return false;
     }
     if (!isSignedIn) {
@@ -558,6 +561,24 @@ export default function TourScreen({ tourId }: TourScreenProps) {
             </View>
           </View>
         </ScrollView>
+      )}
+
+      {product && variantRequired && (
+        <VariantSheet
+          action={chooseFor}
+          productName={product.name}
+          price={notInRegion ? null : price}
+          variants={variants}
+          chosenId={chosenVariant?.id ?? null}
+          onChange={setVariantId}
+          onClose={() => setChooseFor(null)}
+          onConfirm={() => {
+            const action = chooseFor;
+            setChooseFor(null);
+            if (action === "cart") addToCart();
+            else if (action === "buy") buyNow();
+          }}
+        />
       )}
 
       <SignInPopup
