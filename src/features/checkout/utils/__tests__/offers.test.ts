@@ -1,5 +1,5 @@
 import { ApiRequestError } from '@/lib/api'
-import { minimumOrderText, minorDigits, offerExpiryText, offerRules, offerValueText } from '../offers'
+import { minimumOrderText, minorDigits, offerExpiryText, offerHeadline, offerRules, offerValueText } from '../offers'
 
 describe('offerValueText', () => {
   it("shows the server's percentage, never a computed amount", () => {
@@ -62,5 +62,14 @@ describe('offerRules', () => {
   it('has nothing extra for a plain order-wide code, or one from the assigned list without rule fields', () => {
     expect(offerRules({ ...base, scope: 'ORDER', maxDiscountMinor: null, minOrderMinor: null, firstOrderOnly: false, newUserOnly: false, assignedToYou: false }, 'INR')).toEqual([])
     expect(offerRules(base, 'INR')).toEqual([])
+  })
+})
+
+describe('offerHeadline', () => {
+  it("is the receipt's big line, from the server's fields", () => {
+    expect(offerHeadline({ type: 'PERCENTAGE', percentBps: 1000 })).toEqual({ big: '−10%', small: 'OFF YOUR ORDER' })
+    expect(offerHeadline({ type: 'FIXED_AMOUNT', percentBps: null, fixedMinor: 20000, currency: 'INR' }).big).toBe('−₹200')
+    expect(offerHeadline({ type: 'FREE_SHIPPING', percentBps: null })).toEqual({ big: 'FREE', small: 'DELIVERY' })
+    expect(offerHeadline({ type: 'FIXED_AMOUNT', percentBps: null }).big).toBe('OFFER')
   })
 })

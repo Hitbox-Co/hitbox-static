@@ -1,3 +1,25 @@
+// Reanimated's own mock needs the native worklets runtime, which Jest does not have.
+// A plain stand-in: animated views are views, every animation lands on its end value.
+jest.mock('react-native-reanimated', () => {
+  const { Text, View } = require('react-native')
+  const id = (v: unknown) => v
+  return {
+    __esModule: true,
+    default: { View, Text },
+    Easing: { linear: id, quad: id, cubic: id, sin: id, in: id, out: id, inOut: id, back: () => id },
+    cancelAnimation: () => {},
+    useAnimatedStyle: (fn: () => object) => fn(),
+    useReducedMotion: () => true,
+    useSharedValue: (v: unknown) => ({ value: v }),
+    withDelay: (_: number, v: unknown) => v,
+    withRepeat: id,
+    withSequence: (...v: unknown[]) => v[v.length - 1],
+    withSpring: id,
+    withTiming: id,
+  }
+})
+jest.mock('expo-blur', () => ({ BlurView: () => null }))
+
 import { fireEvent, render, screen } from '@testing-library/react-native'
 import React from 'react'
 

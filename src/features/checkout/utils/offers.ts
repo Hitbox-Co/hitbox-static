@@ -24,6 +24,19 @@ export function offerValueText(offer: Pick<CouponOffer, 'type' | 'percentBps' | 
     }
 }
 
+/**
+ * The big line on the coupon receipt: "-10%", "-₹200", "FREE" + "DELIVERY", from
+ * the server's fields (never worked out for a cart). Falls back to "OFFER".
+ */
+export function offerHeadline(offer: Pick<CouponOffer, 'type' | 'percentBps' | 'fixedMinor' | 'currency'>): { big: string; small: string | null } {
+    if (offer.type === 'PERCENTAGE' && offer.percentBps != null) return { big: `−${trimZeros(offer.percentBps / 100)}%`, small: 'OFF YOUR ORDER' }
+    if (offer.type === 'FIXED_AMOUNT' && offer.fixedMinor != null && offer.currency) {
+        return { big: `−${minorToMoney(offer.fixedMinor, offer.currency).replace(/.00$/, '')}`, small: 'OFF YOUR ORDER' }
+    }
+    if (offer.type === 'FREE_SHIPPING') return { big: 'FREE', small: 'DELIVERY' }
+    return { big: 'OFFER', small: null }
+}
+
 /** "Valid until 31 Dec 2026", or null when it has no end. */
 export function offerExpiryText(expiresAt: string | null | undefined): string | null {
     if (!expiresAt) return null
