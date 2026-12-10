@@ -14,6 +14,7 @@ import Animated, {
     withSpring,
     withTiming,
 } from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, G, Path, RadialGradient, Rect, Stop } from 'react-native-svg'
 
 import { couponErrorMessage } from '@/features/payments/api/couponErrors'
@@ -58,7 +59,7 @@ export function OfferRulesSheet({
     onClose: () => void
 }) {
     return (
-        <Modal visible={!!offer} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+        <Modal visible={!!offer} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
             {offer && (
                 <Reveal
                     offer={offer}
@@ -92,6 +93,7 @@ function Reveal({
     onClose: () => void
 }) {
     const reduced = useReducedMotion()
+    const insets = useSafeAreaInsets()
     const enter = useSharedValue(reduced ? 1 : 0)
     const sway = useSharedValue(0)
     const spin = useSharedValue(0)
@@ -152,7 +154,7 @@ function Reveal({
             <Sparkles reduced={reduced} />
 
             <ScrollView
-                contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 28, paddingTop: 90, paddingBottom: 36 }}
+                contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 28, paddingTop: insets.top + 70, paddingBottom: insets.bottom + 28 }}
                 showsVerticalScrollIndicator={false}
             >
                 <Animated.View style={[{ alignSelf: 'center', width: '86%', maxWidth: 330 }, receiptStyle]}>
@@ -250,7 +252,7 @@ function Reveal({
                 accessibilityLabel="Close"
                 onPress={onClose}
                 hitSlop={10}
-                style={{ position: 'absolute', top: 52, left: 20 }}
+                style={{ position: 'absolute', top: insets.top + 12, left: 20 }}
                 className="h-9 w-9 items-center justify-center rounded-full bg-white/15"
             >
                 <X size={18} color="#ffffff" />

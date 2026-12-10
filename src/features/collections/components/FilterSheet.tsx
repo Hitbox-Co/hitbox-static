@@ -1,7 +1,7 @@
 import { Check, X } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { categoryChipLabel } from "@/features/profile/api/getOwnedCategories";
 
@@ -50,11 +50,14 @@ export default function FilterSheet({
     if (visible) setDraft(values);
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The sheet draws behind Android's navigation bar: keep its buttons above it.
+  const { bottom } = useSafeAreaInsets();
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}>
       <View className="flex-1 justify-end">
         <Pressable accessibilityLabel="Close filters" onPress={onClose} className="absolute inset-0 bg-black/40" />
-        <SafeAreaView edges={["bottom"]} className="max-h-[88%] rounded-t-[14px] bg-white">
+        <View className="max-h-[88%] rounded-t-[14px] bg-white" style={{ paddingBottom: bottom }}>
           <View className="items-center pt-3">
             <View className="h-1 w-10 rounded-full bg-[#dbeafe]" />
           </View>
@@ -135,7 +138,7 @@ export default function FilterSheet({
               <Text className="font-syne-bold text-[14px] text-[#111827]">Reset filters</Text>
             </TouchableOpacity>
           </View>
-        </SafeAreaView>
+        </View>
       </View>
     </Modal>
   );

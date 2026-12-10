@@ -13,7 +13,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useDiscoverCreators } from "../api/getDiscoverCreators";
 import { useDiscoverProducts } from "../api/getDiscoverProducts";
@@ -865,9 +865,13 @@ function FiltersPage({
         (toNum(draft.pointsMin) !== null || toNum(draft.pointsMax) !== null ? 1 : 0) +
         (draft.sort !== "trending" ? 1 : 0);
 
+    // A SafeAreaView inside a Modal measures nothing on Android, so the buttons hid
+    // behind the navigation bar: pad with the app's own insets instead.
+    const insets = useSafeAreaInsets();
+
     return (
-        <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-            <SafeAreaView edges={["top", "left", "right", "bottom"]} className="flex-1 bg-white">
+        <Modal visible={visible} statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}>
+            <View className="flex-1 bg-white" style={{ paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
                 <Header onBack={onClose} />
 
                 <ScrollView
@@ -1002,7 +1006,7 @@ function FiltersPage({
                         {selected === 1 ? " filter selected" : " filters selected"}
                     </Text>
                 </View>
-            </SafeAreaView>
+            </View>
         </Modal>
     );
 }

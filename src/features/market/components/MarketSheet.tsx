@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react-native'
 import React from 'react'
 import { Modal, Pressable, Text, TouchableOpacity, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Market } from '@/features/payments/types/payments'
 import { marketActions } from '../store/marketStore'
@@ -33,12 +34,14 @@ export default function MarketSheet({
     /** Called after a choice, e.g. to retry the call that needed a market. */
     onChosen?: (marketId: string | null) => void
 }) {
+    // The sheet draws behind Android's navigation bar: keep its last row above it.
+    const { bottom } = useSafeAreaInsets()
     const options = onlyIds ? markets.filter((m) => onlyIds.includes(m.id)) : markets
 
     return (
-        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+        <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}>
             <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1 bg-black/40" />
-            <View className="rounded-t-2xl bg-white px-5 pb-8 pt-4">
+            <View className="rounded-t-2xl bg-white px-5 pt-4" style={{ paddingBottom: 32 + bottom }}>
                 <View className="mb-3 h-1 w-10 self-center rounded-full bg-[#d1d5db]" />
                 <Text className="font-syne-bold text-base text-[#111827]">Market</Text>
                 <Text className="mb-3 mt-1 font-syne text-[11px] leading-[16px] text-[#6b7280]">
