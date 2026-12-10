@@ -112,50 +112,68 @@ function traceRead(reading: TagReading) {
 }
 
 /**
- * Listen for tag taps while the Scan screen is focused. Returns a cleanup
- * function that stops scanning — scanning is scoped to the Scan tab, not the
- * whole app.
+ * Everyone listening, oldest first. The native stack has ONE tag-event slot, so
+ * listeners stack instead of replacing each other: the newest one (the Scan
+ * screen, when it is open) gets the taps, and the app-wide reader underneath
+ * takes over again when it closes. Registered with the native stack while at
+ * least one is listening.
+ */
+const listeners: TagListenerHandlers[] = [];
+
+function onDiscoverTag(tag: TagEvent) {
+    const handlers = listeners[listeners.length - 1];
+    if (!handlers) return;
+    const reading = readTag(tag);
+    traceRead(reading);
+
+    if (reading.kind !== 'tap') {
+        handlers.onProblem?.(reading);
+        return;
+    }
+
+    const { tap } = reading;
+    const now = Date.now();
+    if (lastSeen && tap.e === lastSeen.e) {
+        if (now - lastSeen.at < DUPLICATE_WINDOW_MS) return; // the same tap, twice
+        lastSeen = { e: tap.e, at: now };
+        handlers.onProblem?.({ kind: 'repeated' });
+        return;
+    }
+    lastSeen = { e: tap.e, at: now };
+    handlers.onTap(tap);
+}
+
+/**
+ * Listen for tag taps. Returns a cleanup function that stops this listener; the
+ * chip reader itself stays on while any other listener is still active.
  */
 export function startTagListener(handlers: TagListenerHandlers): () => void {
-    let cancelled = false;
+    listeners.push(handlers);
 
-    NfcManager.setEventListener(NfcEvents.DiscoverTag, (tag: TagEvent) => {
-        if (cancelled) return;
-        const reading = readTag(tag);
-        traceRead(reading);
+    if (listeners.length === 1) {
+        NfcManager.setEventListener(NfcEvents.DiscoverTag, onDiscoverTag);
+        // Make sure the native stack is up before registering, otherwise the very
+        // first registration on a cold start can silently fail.
+        void (async () => {
+            const ok = await initNfc();
+            if (!ok || listeners.length === 0) return;
+            try {
+                await NfcManager.registerTagEvent();
+            } catch {
+                /* NFC off / unsupported */
+            }
+        })();
+    }
 
-        if (reading.kind !== 'tap') {
-            handlers.onProblem?.(reading);
-            return;
-        }
-
-        const { tap } = reading;
-        const now = Date.now();
-        if (lastSeen && tap.e === lastSeen.e) {
-            if (now - lastSeen.at < DUPLICATE_WINDOW_MS) return; // the same tap, twice
-            lastSeen = { e: tap.e, at: now };
-            handlers.onProblem?.({ kind: 'repeated' });
-            return;
-        }
-        lastSeen = { e: tap.e, at: now };
-        handlers.onTap(tap);
-    });
-
-    // Make sure the native stack is up before registering, otherwise the very
-    // first registration on a cold start can silently fail.
-    void (async () => {
-        const ok = await initNfc();
-        if (!ok || cancelled) return;
-        try {
-            await NfcManager.registerTagEvent();
-        } catch {
-            /* NFC off / unsupported */
-        }
-    })();
-
+    let stopped = false;
     return () => {
-        cancelled = true;
-        NfcManager.setEventListener(NfcEvents.DiscoverTag, null);
-        void NfcManager.unregisterTagEvent().catch(() => { /* ignore */ });
+        if (stopped) return;
+        stopped = true;
+        const index = listeners.lastIndexOf(handlers);
+        if (index !== -1) listeners.splice(index, 1);
+        if (listeners.length === 0) {
+            NfcManager.setEventListener(NfcEvents.DiscoverTag, null);
+            void NfcManager.unregisterTagEvent().catch(() => { /* ignore */ });
+        }
     };
 }

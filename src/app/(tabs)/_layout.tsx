@@ -6,7 +6,7 @@ import { router, Tabs, usePathname } from "expo-router";
 import {
   House,
   Layers,
-  ScanLine,
+  // ScanLine, // Scan button hidden (see TAB_ITEMS)
   ShoppingBag,
   UserRound,
 } from "lucide-react-native";
@@ -75,8 +75,10 @@ const TAB_ITEMS = [
   { key: "collections", label: "My Collection", a11y: "My Collections", Icon: Layers },
   { key: "marketplace", label: "Market", a11y: "Marketplace", Icon: ShoppingBag },
   { key: "profile", label: "Profile", a11y: "Profile", Icon: UserRound },
-  // The a11y label is the stable selector UI tests use for the scan tab.
-  { key: "scan", label: "Scan", a11y: "Scan NFC Tag", Icon: ScanLine },
+  // Scan is hidden: tags are read on every screen (AppTagReader in the root
+  // layout). The /scan route stays for "Verify authenticity". To bring the
+  // button back, uncomment this and the ScanLine import.
+  // { key: "scan", label: "Scan", a11y: "Scan NFC Tag", Icon: ScanLine },
 ] as const;
 
 type TabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>["tabBar"]>>[0];
@@ -320,10 +322,12 @@ export default function TabLayout() {
           }}
         />
 
+        {/* No button (see TAB_ITEMS); still reachable at /scan. */}
         <Tabs.Screen
           name="scan"
           options={{
             title: "Scan",
+            href: null,
           }}
         />
 

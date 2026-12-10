@@ -53,10 +53,10 @@ const C_PATTERN = /^[0-9a-fA-F]{16}$/;
 /**
  * The names a parameter may arrive under. Tag writers disagree: NXP's own
  * examples (and TagWriter's default URL) say `picc_data` and `cmac`, ours say
- * `e` and `c`. Both are the same two values, so both are read — the app always
- * sends the server the short names.
+ * `e` and `c`; some programmed tags carry the chip id as `uid`. They are the
+ * same values, so all are read — the app always sends the server the short names.
  */
-const U_NAMES = ['u'];
+const U_NAMES = ['u', 'uid'];
 const B_NAMES = ['b'];
 const E_NAMES = ['e', 'picc', 'picc_data', 'piccdata'];
 const C_NAMES = ['c', 'cmac'];

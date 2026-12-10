@@ -27,6 +27,7 @@ import {
 import { PortalHost } from '@rn-primitives/portal';
 import { useSyncMarket } from '@/features/market/hooks/useSyncMarket';
 import AccountStateWatcher from '@/features/auth/components/AccountStateWatcher';
+import AppTagReader from '@/features/nfc-claim/components/AppTagReader';
 import { BiometricLockGate } from '@/features/security/components/BiometricLockGate';
 import { LaunchAnimation } from '@/features/launch/components/LaunchAnimation';
 import { useLaunchIntro } from '@/features/launch/hooks/useLaunchIntro';
@@ -164,6 +165,8 @@ function RootNavigator() {
     </Stack>
     {/* Reacts to suspended / deleted / invalid-session answers from the API. */}
     {isSignedIn && <AccountStateWatcher />}
+    {/* Reads HitBox NFC tags on every screen (Android); a tap opens /verify. */}
+    <AppTagReader />
     </>
     ) : intro.visible ? null : (
       <View className="flex-1 items-center justify-center bg-[#f6f9fc]">
@@ -256,9 +259,8 @@ export default function RootLayout() {
           >
             <RootNavigator />
           </StripeProvider>
-          {/* Scanning is reached from the Scan tab now, so there is no floating
-              button here — one hovering over its own tab button read as a
-              duplicate. `src/components/ScanFab.tsx` is kept but unused. */}
+          {/* No floating scan button: tags are read on every screen (AppTagReader
+              above). `src/components/ScanFab.tsx` is kept but unused. */}
           <PortalHost />
         </QueryClientProvider>
       </ClerkProvider>

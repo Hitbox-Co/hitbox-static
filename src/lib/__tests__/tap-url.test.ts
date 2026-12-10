@@ -167,6 +167,16 @@ describe('per-tag taps (u)', () => {
     expect(toTapUrl({ u: U, picc_data: E, cmac: C })).toEqual({ u: U, e: E, c: C })
   })
 
+  it('reads uid / picc / cmac (the spelling some programmed tags use)', () => {
+    expect(parseTapUrl(url(`uid=${U}&picc=${E}&cmac=${C}`))).toEqual({ u: U, e: E, c: C })
+    expect(toTapUrl({ uid: U, picc: E, cmac: C })).toEqual({ u: U, e: E, c: C })
+  })
+
+  it('refuses uid with b, and a uid that disagrees with u', () => {
+    expect(parseTapUrl(url(`uid=${U}&b=786&e=${E}&c=${C}`))).toBeNull()
+    expect(parseTapUrl(url(`u=${U}&uid=04000000000000&e=${E}&c=${C}`))).toBeNull()
+  })
+
   it('refuses a u that is not 14 hex characters', () => {
     for (const bad of ['04DE5F', `${U}00`, '04DE5F1EACC04G', '']) {
       expect(parseTapUrl(url(`u=${bad}&e=${E}&c=${C}`))).toBeNull()

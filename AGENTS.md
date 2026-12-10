@@ -141,7 +141,7 @@ sso-callback.tsx            Clerk OAuth landing — WAITS for the session (see �
   collections/index.tsx     🔒 gated — the user's shelf
   collections/view-collection/
   profile/index.tsx         🔒 gated
-  scan.tsx                  NFC scan entry point — the ONLY place scanning runs
+  scan.tsx                  NFC scan screen — no tab button (href: null); opened by "Verify authenticity" (/scan?mode=verify)
   (details)/                pushed routes that KEEP the tab bar
     settings/index.tsx
     edit-profile/index.tsx
@@ -161,8 +161,9 @@ sso-callback.tsx            Clerk OAuth landing — WAITS for the session (see �
 ### The tab bar
 
 `(tabs)/_layout.tsx` renders a **custom `tabBar`** (`LiquidGlassTabBar`): a
-floating blurred pill with five items — Discover, My Collections, **Scan**
-(raised gradient button), Marketplace, Profile. Consequences worth knowing:
+floating blurred pill with four items — Discover, My Collection, Market,
+Profile. The Scan button is hidden (commented out in `TAB_ITEMS`): tags are
+read on every screen instead (see §8). Consequences worth knowing:
 
 - **Route protection is not `Tabs.Protected`.** Collections and Profile stay
   *visible* while signed out; the custom button intercepts the press, opens
@@ -330,8 +331,17 @@ by `e` (no retry, no refetch): a remounted screen reuses its tap's answer
 instead of resending the URL and being refused as a replay, and a network
 failure means "tap again", never "resend".
 
-**Scanning is scoped to the Scan tab** (`useIsFocused`) — there is deliberately
-no app-wide tag listener, and `_layout.tsx` does not touch the NFC stack.
+**Tags are read on every screen (Android).** `AppTagReader`
+(`features/nfc-claim/components`, mounted in the root `_layout.tsx`) keeps an
+app-wide listener while the app is open; a tap opens `/verify?u&e&c`
+(TapEntryScreen). Needed because Android 16+ hands a tag's https link to the
+browser as a plain web link unless the domain is verified (assetlinks.json).
+It alerts only for a HitBox tag written wrongly; other tags and cards are
+ignored. Not on iOS: listening there opens the system scan sheet; iOS reads URL
+tags in the background and opens the app by Universal Link. Listeners in
+`nfc.ts` **stack**: the Scan screen (still at `/scan`) sits on top of the
+app-wide one while focused, and the chip reader stays registered until the
+last listener stops.
 
 ```text
 Scan tab, Claim mode ── signed in? ─no─▶ "Sign in to claim" BEFORE the tap
