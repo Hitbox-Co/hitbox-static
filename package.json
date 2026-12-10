@@ -134,7 +134,14 @@
   "overrides": {
     "shell-quote": "^1.11.0",
     "cross-spawn": "^7.1.1",
-    "image-size": "^2.0.3"
+    "image-size": "^2.0.3",
+    "source-map-js": "^1.2.2",
+    "@expo/plist": {
+      "@xmldom/xmldom": "^0.8.15"
+    },
+    "plist": {
+      "@xmldom/xmldom": "^0.9.12"
+    }
   },
   "private": true
 }
